@@ -30,16 +30,16 @@
    * 部分一致にしないのは「値引」が「値引率」「値引累計」に誤マッチするのを防ぐため。
    */
   const COLUMN_ALIASES = Object.freeze({
-    time:            ['時間', '時間帯', '時刻'],
-    sales:           ['金額', '売上', '売上金額', '売上高'],
-    customers:       ['客数'],
-    items:           ['打数', '点数', '売上点数'],
-    discount:        ['値引', '値引金額', '値引額', '割引', '割引金額'],
-    discountRate:    ['値引率', '割引率'],
-    cumSales:        ['累計金額', '金額累計', '売上累計', '累計売上'],
-    cumCustomers:    ['客数累計', '累計客数'],
-    cumItems:        ['打数累計', '累計打数'],
-    cumDiscount:     ['値引累計', '累計値引', '値引金額累計', '割引累計'],
+    time: ['時間', '時間帯', '時刻'],
+    sales: ['金額', '売上', '売上金額', '売上高'],
+    customers: ['客数'],
+    items: ['打数', '点数', '売上点数'],
+    discount: ['値引', '値引金額', '値引額', '割引', '割引金額'],
+    discountRate: ['値引率', '割引率'],
+    cumSales: ['累計金額', '金額累計', '売上累計', '累計売上'],
+    cumCustomers: ['客数累計', '累計客数'],
+    cumItems: ['打数累計', '累計打数'],
+    cumDiscount: ['値引累計', '累計値引', '値引金額累計', '割引累計'],
     cumDiscountRate: ['値引累計率', '累計値引率', '割引累計率']
   });
 
@@ -61,7 +61,8 @@
 
   /** 全角英数記号を半角化し、前後空白を除去する */
   function toHalfWidth(text) {
-    return String(text)
+    return String(text ?? '')
+      .slice(0, MAX_CELL_LENGTH)
       .replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
       .replace(/\u3000/g, ' ')
       .trim();
@@ -337,14 +338,15 @@
 
   /** ファイル名中の 8桁日付 (YYYYMMDD) を推定日付として使う (年月日行が無いCSV向け) */
   function parseDateFromFileName(fileName) {
-    const match = /(20\d{2})(\d{2})(\d{2})/.exec(String(fileName || ''));
+    const safe = String(fileName || '').slice(0, 255);
+    const match = /(20\d{2})(\d{2})(\d{2})/.exec(safe);
     return match ? parseDateText(match[1] + '/' + match[2] + '/' + match[3]) : null;
   }
 
   /** ファイル名から店番・店舗名の抽出（例: 002王子店, 011_塚口店, 夙川店等） */
   function parseStoreFromFileName(fileName) {
     if (!fileName || typeof fileName !== 'string') return null;
-    const clean = fileName.replace(/\.[^.]+$/, ''); // 拡張子除去
+    const clean = fileName.slice(0, 255).replace(/\.[^.]+$/, ''); // 長さ制限 + 拡張子除去
     // パターン0: 全店舗・全社・全店
     if (/(?:全社|全店舗|全店合計|全店)/.test(clean)) {
       return '全店舗';
@@ -368,7 +370,7 @@
   function locateHeader(rows) {
     for (let r = 0; r < rows.length; r++) {
       const normalized = rows[r].map(normalizeHeader);
-      const columnIndex = {};
+      const columnIndex = Object.create(null);
       Object.keys(COLUMN_ALIASES).forEach((key) => {
         const aliases = COLUMN_ALIASES[key];
         const idx = normalized.findIndex((name) => aliases.includes(name));
@@ -578,7 +580,7 @@
       active.forEach((s) => {
         if (s[key] !== null && (best === null || s[key] > best[key])) best = s;
       });
-      return best ? { label: best.label, value: best[key], index: best.hour - HOUR_START } : null;
+      return best ? { label: best.label, value: best[key], index: slots.indexOf(best) } : null;
     };
 
     return {
@@ -664,11 +666,21 @@
         }
       }
 
-      rows = global.XLSX.utils.sheet_to_json(firstSheet, {
+      const rawRows = global.XLSX.utils.sheet_to_json(firstSheet, {
         header: 1,
         defval: '',
         raw: true // フォーマット文字列ではなく生の値（値のみ）を取得
       });
+      rows = [];
+      for (let r = 0; r < rawRows.length; r++) {
+        const rawRow = Array.isArray(rawRows[r]) ? rawRows[r].slice(0, MAX_COLS) : [];
+        if (rawRow.some((c) => String(c ?? '').trim().length > 0)) {
+          rows.push(rawRow);
+          if (rows.length > MAX_ROWS) {
+            throw new CsvFormatError('Excelの有効行数が上限 (' + MAX_ROWS + '行) を超えています。');
+          }
+        }
+      }
     } else {
       const text = decodeCsvBuffer(buffer);
       rows = splitCsvRows(text);

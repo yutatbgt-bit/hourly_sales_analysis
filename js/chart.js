@@ -34,6 +34,7 @@
   const renderState = {
     primary: null,
     compare: null,
+    hours: [],
     tooltipElement: null,
     lastTooltipKey: null,
     highlightIndex: null,
@@ -82,20 +83,31 @@
   // データセット生成
   // ---------------------------------------------------------------------------
 
-  function buildDataset(metricKey, dataSet, series, theme, visible, hasCompare) {
+  function buildDataset(metricKey, dataSet, series, theme, visible, hasBoth, targetHours) {
     const def = METRICS[metricKey];
     const color = theme.colors[metricKey];
     const isCompare = series === 'compare';
-    const values = dataSet.slots.map((slot) => (slot.hasData ? slot[metricKey] : null));
-    const seriesSuffix = hasCompare ? (isCompare ? '（比較）' : '（分析）') : '';
+    const slotByHour = new Map();
+    if (dataSet && Array.isArray(dataSet.slots)) {
+      dataSet.slots.forEach((slot) => {
+        if (slot && Number.isInteger(slot.hour)) slotByHour.set(slot.hour, slot);
+      });
+    }
+    const values = Array.isArray(targetHours) && targetHours.length > 0
+      ? targetHours.map((h) => {
+          const slot = slotByHour.get(h);
+          return (slot && slot.hasData) ? slot[metricKey] : null;
+        })
+      : dataSet.slots.map((slot) => (slot.hasData ? slot[metricKey] : null));
+    const seriesSuffix = hasBoth ? (isCompare ? '（比較）' : '（分析）') : (isCompare ? '（比較）' : '');
 
-    const isBarWithCompare = (def.type === 'bar' && hasCompare);
+    const isBarWithBoth = (def.type === 'bar' && hasBoth);
     const common = {
       label: def.label + seriesSuffix,
       data: values,
       yAxisID: def.axis,
-      // 比較データが存在する場合、棒グラフは2本並びの幅・位置を固定するため hidden は常に false とし、色で表示切替を行う
-      hidden: isBarWithCompare ? false : !visible,
+      // 分析・比較の両方が存在する場合、棒グラフは2本並びの幅・位置を固定するため hidden は常に false とし、色で表示切替を行う
+      hidden: isBarWithBoth ? false : !visible,
       metricKey,
       series,
       pointStyle: def.pointStyle,
@@ -103,9 +115,12 @@
     };
 
     if (def.type === 'bar') {
-      const bg = withAlpha(color, isCompare ? 0.18 : (metricKey === 'sales' ? 0.62 : 0.55));
-      const hoverBg = withAlpha(color, isCompare ? 0.32 : 0.85);
-      const border = withAlpha(color, isCompare ? 0.6 : 1);
+      const barAlpha = isCompare ? (hasBoth ? 0.18 : 0.34) : (metricKey === 'sales' ? 0.62 : 0.55);
+      const hoverAlpha = isCompare ? (hasBoth ? 0.32 : 0.52) : 0.85;
+      const borderAlpha = isCompare ? (hasBoth ? 0.6 : 0.85) : 1;
+      const bg = withAlpha(color, barAlpha);
+      const hoverBg = withAlpha(color, hoverAlpha);
+      const border = withAlpha(color, borderAlpha);
 
       common._origColors = {
         backgroundColor: bg,
@@ -113,7 +128,7 @@
         borderColor: border
       };
 
-      const isActuallyVisible = isBarWithCompare ? visible : true;
+      const isActuallyVisible = isBarWithBoth ? visible : true;
       return Object.assign(common, {
         type: 'bar',
         backgroundColor: isActuallyVisible ? bg : 'transparent',
@@ -123,23 +138,25 @@
         borderDash: isCompare ? [4, 3] : [],
         borderRadius: { topLeft: 5, topRight: 5 },
         borderSkipped: 'bottom',
-        barPercentage: hasCompare ? 0.92 : (metricKey === 'sales' ? 0.68 : 0.4),
+        barPercentage: hasBoth ? 0.92 : (metricKey === 'sales' ? 0.68 : 0.4),
         categoryPercentage: 0.78,
         order: def.order + (isCompare ? 1 : 0)
       });
     }
 
+    const lineAlpha = isCompare ? (hasBoth ? 0.55 : 0.82) : 1;
+    const lineColor = isCompare ? withAlpha(color, lineAlpha) : color;
     return Object.assign(common, {
       type: 'line',
-      borderColor: isCompare ? withAlpha(color, 0.55) : color,
-      backgroundColor: isCompare ? withAlpha(color, 0.55) : color,
-      borderWidth: isCompare ? 1.8 : 2.8,
+      borderColor: lineColor,
+      backgroundColor: lineColor,
+      borderWidth: isCompare ? (hasBoth ? 1.8 : 2.2) : 2.8,
       borderDash: isCompare ? [6, 5] : [],
-      pointRadius: isCompare ? 2.5 : 4,
-      pointHoverRadius: isCompare ? 5 : 7.5,
-      pointBackgroundColor: isCompare ? withAlpha(color, 0.55) : color,
+      pointRadius: isCompare ? (hasBoth ? 2.5 : 3.2) : 4,
+      pointHoverRadius: isCompare ? 5.5 : 7.5,
+      pointBackgroundColor: lineColor,
       pointBorderColor: theme.pointBorder,
-      pointBorderWidth: isCompare ? 1 : 2,
+      pointBorderWidth: isCompare ? 1.2 : 2,
       tension: 0.3,
       // 欠損(営業時間外)は線を繋がず途切れさせ、0 との誤認を防ぐ
       spanGaps: false,
@@ -379,13 +396,23 @@
   }
 
   function buildTooltipContent(index, targetSeries) {
-    const isCompare = targetSeries === 'compare' && renderState.compare;
+    const isCompare = (targetSeries === 'compare' && Boolean(renderState.compare)) ||
+      (!renderState.primary && Boolean(renderState.compare));
     const activeDS = isCompare ? renderState.compare : renderState.primary;
     const baselineDS = isCompare ? renderState.primary : renderState.compare;
-
-    const activeSlot = activeDS.slots[index];
-    const baselineSlot = baselineDS ? baselineDS.slots[index] : null;
     const fragment = document.createDocumentFragment();
+    if (!activeDS || !Array.isArray(activeDS.slots)) return fragment;
+
+    const targetHour = (Array.isArray(renderState.hours) && renderState.hours[index] !== undefined)
+      ? renderState.hours[index]
+      : null;
+    const activeSlot = targetHour !== null
+      ? (activeDS.slots.find((s) => s.hour === targetHour) || { hour: targetHour, label: String(targetHour).padStart(2, '0') + ':00', hasData: false })
+      : activeDS.slots[index];
+    if (!activeSlot) return fragment;
+    const baselineSlot = baselineDS
+      ? (targetHour !== null ? baselineDS.slots.find((s) => s.hour === targetHour) : baselineDS.slots[index])
+      : null;
 
     const title = el('div', 'tip-title');
     const titleLeft = el('div', 'tip-title-left');
@@ -538,7 +565,7 @@
    */
   function positionAndShowTooltip(index, targetSeries, cursorX, cursorY) {
     const tip = renderState.tooltipElement;
-    if (!tip || !renderState.primary) return;
+    if (!tip || (!renderState.primary && !renderState.compare)) return;
 
     const cacheKey = index + '_' + targetSeries;
     if (renderState.lastTooltipKey !== cacheKey) {
@@ -641,29 +668,36 @@
    */
   function renderMainChart(canvas, tooltipElement, primary, compare, visibility, onIndexHover) {
     if (!(canvas instanceof HTMLCanvasElement)) throw new TypeError('Canvas要素が不正です。');
-    if (!primary) throw new TypeError('描画対象のデータがありません。');
+    if (!primary && !compare) throw new TypeError('描画対象のデータがありません。');
 
     destroyMainChart();
     const theme = readTheme();
-    renderState.primary = primary;
+    renderState.primary = primary || null;
     renderState.compare = compare || null;
     renderState.tooltipElement = tooltipElement;
     renderState.onIndexHover = typeof onIndexHover === 'function' ? onIndexHover : null;
     renderState.highlightIndex = null;
     hideTooltip();
 
-    // 全指標の最大値を走査し、各軸で上部余白を極小(2〜5%)に抑えるタイトな最大値を算出
+    // 全指標の最大値および表示対象時間帯レンジを走査
     let maxSales = 0;
     let maxDiscount = 0;
     let maxCustomers = 0;
     let maxItems = 0;
     let maxDiscountRate = 0;
+    let minHour = Infinity;
+    let maxHour = -Infinity;
 
     const scanDatasetMax = (ds) => {
       if (!ds || !Array.isArray(ds.slots)) return;
       for (let i = 0; i < ds.slots.length; i++) {
         const slot = ds.slots[i];
-        if (slot && slot.hasData) {
+        if (!slot) continue;
+        if (Number.isInteger(slot.hour)) {
+          if (slot.hour < minHour) minHour = slot.hour;
+          if (slot.hour > maxHour) maxHour = slot.hour;
+        }
+        if (slot.hasData) {
           if (Fmt.isNum(slot.sales) && slot.sales > maxSales) maxSales = slot.sales;
           if (Fmt.isNum(slot.discount) && slot.discount > maxDiscount) maxDiscount = slot.discount;
           if (Fmt.isNum(slot.customers) && slot.customers > maxCustomers) maxCustomers = slot.customers;
@@ -675,6 +709,12 @@
     scanDatasetMax(primary);
     scanDatasetMax(compare);
 
+    const targetHours = [];
+    if (Number.isFinite(minHour) && Number.isFinite(maxHour) && minHour <= maxHour) {
+      for (let h = minHour; h <= maxHour; h++) targetHours.push(h);
+    }
+    renderState.hours = targetHours;
+
     renderState.scaleLimits = {
       sales: computeTightMax(maxSales, 1000),
       discount: computeTightMax(maxDiscount, 10),
@@ -683,10 +723,15 @@
       discountRate: computeTightMax(maxDiscountRate, 0.5)
     };
 
+    const hasPrimary = Boolean(primary);
     const hasCompare = Boolean(compare);
+    const hasBoth = hasPrimary && hasCompare;
+    const hasDiscountColumn = Boolean(
+      (primary && primary.hasDiscountColumn) || (compare && compare.hasDiscountColumn)
+    );
     const datasets = [];
     METRIC_ORDER.forEach((key) => {
-      if (key === 'discount' && !primary.hasDiscountColumn) return;
+      if (key === 'discount' && !hasDiscountColumn) return;
       const isSales = (key === 'sales');
       const mainVisible = isSales
         ? (visibility.sales !== false && visibility.salesMain !== false)
@@ -695,18 +740,24 @@
         ? (visibility.salesCompare !== false)
         : Boolean(visibility[key]);
 
-      datasets.push(buildDataset(key, primary, 'main', theme, mainVisible, hasCompare));
-      if (hasCompare) datasets.push(buildDataset(key, compare, 'compare', theme, compareVisible, hasCompare));
+      if (hasPrimary) datasets.push(buildDataset(key, primary, 'main', theme, mainVisible, hasBoth, targetHours));
+      if (hasCompare) datasets.push(buildDataset(key, compare, 'compare', theme, compareVisible, hasBoth, targetHours));
     });
 
-    const initialSalesActive = (visibility.sales !== false && visibility.salesMain !== false) || (hasCompare && visibility.salesCompare !== false);
-    const initialDiscountActive = Boolean(visibility.discount);
+    const initialSalesActive = (hasPrimary && visibility.sales !== false && visibility.salesMain !== false) ||
+      (hasCompare && visibility.salesCompare !== false);
+    const initialDiscountActive = hasDiscountColumn && Boolean(visibility.discount);
     const isYenUnit = (!initialSalesActive && initialDiscountActive);
     const initialTargetMax = initialSalesActive ? renderState.scaleLimits.sales : (initialDiscountActive ? renderState.scaleLimits.discount : renderState.scaleLimits.sales);
 
+    const baseDS = primary || compare;
+    const labels = targetHours.length > 0
+      ? targetHours.map((h) => String(h).padStart(2, '0') + ':00')
+      : baseDS.slots.map((s) => s.label);
+
     mainChart = new global.Chart(canvas, {
       type: 'bar',
-      data: { labels: primary.slots.map((s) => s.label), datasets },
+      data: { labels, datasets },
       options: {
         responsive: true,
         maintainAspectRatio: false,
@@ -734,8 +785,8 @@
       if (dataset.metricKey === metricKey) {
         if (!series || dataset.series === series) {
           dataset._customHidden = !visible;
-          if (dataset.type === 'bar' && renderState.compare) {
-            // 比較データが存在する場合、棒グラフの幅・位置を2本並びの状態で固定するため透明度で切り替える
+          if (dataset.type === 'bar' && renderState.primary && renderState.compare) {
+            // 分析・比較の両方が存在する場合、棒グラフの幅・位置を2本並びの状態で固定するため透明度で切り替える
             dataset.hidden = false;
             if (dataset._origColors) {
               dataset.backgroundColor = visible ? dataset._origColors.backgroundColor : 'transparent';
@@ -766,6 +817,7 @@
     }
     const active = [];
     let barEl = null;
+    let barSeries = null;
     mainChart.data.datasets.forEach((dataset, datasetIndex) => {
       if (isDatasetActive(mainChart, datasetIndex) && dataset.data[index] !== null) {
         active.push({ datasetIndex, index });
@@ -773,6 +825,7 @@
           const meta = mainChart.getDatasetMeta(datasetIndex);
           if (meta && meta.data && meta.data[index]) {
             barEl = meta.data[index];
+            barSeries = dataset.series || 'main';
           }
         }
       }
@@ -782,7 +835,7 @@
     mainChart.draw();
 
     if (active.length > 0 && barEl) {
-      positionAndShowTooltip(index, 'main', barEl.x, barEl.y);
+      positionAndShowTooltip(index, barSeries || (renderState.primary ? 'main' : 'compare'), barEl.x, barEl.y);
     } else {
       hideTooltip();
     }
@@ -798,20 +851,31 @@
   function renderSparkline(canvas, values, metricKey, compareValues) {
     if (!(canvas instanceof HTMLCanvasElement)) return;
     const existing = sparkCharts.get(canvas.id);
-    if (existing) existing.destroy();
+    if (existing) {
+      existing.destroy();
+      sparkCharts.delete(canvas.id);
+    }
 
     const theme = readTheme();
     const color = theme.colors[metricKey] || theme.primary;
+    const hasPrimary = Boolean(
+      Array.isArray(values) &&
+      values.length > 0 &&
+      values.some((v) => Fmt.isNum(v) && v >= 0)
+    );
     const hasCompare = Boolean(
       Array.isArray(compareValues) &&
       compareValues.length > 0 &&
-      compareValues.some((v) => Fmt.isNum(v) && v > 0)
+      compareValues.some((v) => Fmt.isNum(v) && v >= 0)
     );
+    if (!hasPrimary && !hasCompare) return;
 
-    const labels = (values && values.length > 0 ? values : (compareValues || [])).map((_, i) => i);
+    const maxLen = Math.max(hasPrimary ? values.length : 0, hasCompare ? compareValues.length : 0);
+    const labels = Array.from({ length: maxLen }, (_, i) => i);
+    const datasets = [];
 
-    const datasets = [
-      {
+    if (hasPrimary) {
+      datasets.push({
         label: '分析データ',
         data: values,
         borderColor: color,
@@ -830,21 +894,29 @@
           gradient.addColorStop(1, withAlpha(color, 0));
           return gradient;
         }
-      }
-    ];
+      });
+    }
 
     if (hasCompare) {
       datasets.push({
         label: '比較データ',
         data: compareValues,
-        borderColor: withAlpha(color, 0.75),
-        borderWidth: 1.6,
+        borderColor: withAlpha(color, hasPrimary ? 0.75 : 0.85),
+        borderWidth: hasPrimary ? 1.6 : 1.9,
         borderDash: [3.5, 3],
         pointRadius: 0,
         tension: 0.35,
         spanGaps: false,
-        fill: false,
-        order: 1
+        fill: hasPrimary ? false : 'origin',
+        order: 1,
+        backgroundColor: hasPrimary ? undefined : function (context) {
+          const area = context.chart.chartArea;
+          if (!area) return withAlpha(color, 0.1);
+          const gradient = context.chart.ctx.createLinearGradient(0, area.top, 0, area.bottom);
+          gradient.addColorStop(0, withAlpha(color, 0.24));
+          gradient.addColorStop(1, withAlpha(color, 0));
+          return gradient;
+        }
       });
     }
 
@@ -872,7 +944,7 @@
 
   /**
    * KPIカード用の時間帯区分色分け横棒グラフ（スパークライン）を描画。
-   * 比較データがある場合は上下2段（分析 / 比較）で比較表示する。
+   * 比較データがある場合は上下2段（分析 / 比較）、片方のみの場合は1段で表示する。
    * @param {HTMLCanvasElement} canvas
    * @param {Array<{ band: object, sales: number, share: number }>} bandStats
    * @param {Array<{ band: object, sales: number, share: number }>|null} compareBandStats
@@ -885,18 +957,23 @@
       sparkCharts.delete(canvas.id);
     }
 
-    const activeStats = (bandStats || []).filter((st) => st.sales > 0);
-    const totalSales = activeStats.reduce((acc, st) => acc + st.sales, 0);
-    if (totalSales <= 0) return;
+    const activePrimary = (bandStats || []).filter((st) => st.sales > 0);
+    const totalSales = activePrimary.reduce((acc, st) => acc + st.sales, 0);
+    const hasPrimary = totalSales > 0;
 
-    const hasCompare = Boolean(compareBandStats && compareBandStats.length > 0 && compareBandStats.some((st) => st.sales > 0));
-    const cTotalSales = hasCompare ? compareBandStats.reduce((acc, st) => acc + (st.sales || 0), 0) : 0;
+    const activeCompare = (compareBandStats || []).filter((st) => st.sales > 0);
+    const cTotalSales = activeCompare.reduce((acc, st) => acc + (st.sales || 0), 0);
+    const hasCompare = cTotalSales > 0;
 
-    const labels = hasCompare ? ['分析', '比較'] : ['構成比'];
-    const barThickness = hasCompare ? 8 : 16;
-    const count = activeStats.length;
+    if (!hasPrimary && !hasCompare) return;
 
-    const datasets = activeStats.map((st, i) => {
+    const hasBoth = hasPrimary && hasCompare;
+    const baseStats = hasPrimary ? activePrimary : activeCompare;
+    const labels = hasBoth ? ['分析', '比較'] : (hasPrimary ? ['構成比'] : ['比較']);
+    const barThickness = hasBoth ? 8 : 16;
+    const count = baseStats.length;
+
+    const datasets = baseStats.map((st, i) => {
       let borderRadius = 0;
       if (count === 1) {
         borderRadius = 3;
@@ -906,13 +983,16 @@
         borderRadius = { topRight: 3, bottomRight: 3, topLeft: 0, bottomLeft: 0 };
       }
 
-      const primaryShare = (st.sales / totalSales) * 100;
-      let data = [primaryShare];
-
-      if (hasCompare) {
-        const cMatch = compareBandStats.find((cs) => cs.band.id === st.band.id);
+      let data;
+      if (hasBoth) {
+        const primaryShare = (st.sales / totalSales) * 100;
+        const cMatch = (compareBandStats || []).find((cs) => cs.band.id === st.band.id);
         const compareShare = (cMatch && cTotalSales > 0) ? (cMatch.sales / cTotalSales) * 100 : 0;
         data = [primaryShare, compareShare];
+      } else if (hasPrimary) {
+        data = [(st.sales / totalSales) * 100];
+      } else {
+        data = [(st.sales / cTotalSales) * 100];
       }
 
       return {
@@ -945,7 +1025,7 @@
           x: { display: false, stacked: true, min: 0, max: 100 },
           y: { display: false, stacked: true }
         },
-        layout: { padding: { top: hasCompare ? 4 : 8, bottom: 4, left: 0, right: 0 } }
+        layout: { padding: { top: hasBoth ? 4 : 8, bottom: 4, left: 0, right: 0 } }
       }
     });
     sparkCharts.set(canvas.id, chart);
@@ -1187,6 +1267,7 @@
     sparkCharts.clear();
     renderState.primary = null;
     renderState.compare = null;
+    renderState.hours = [];
   }
 
   global.HourlyChart = Object.freeze({

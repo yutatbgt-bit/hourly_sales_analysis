@@ -28,37 +28,37 @@
 
   /** デフォルトの時間帯区分: 朝・昼・夜 の3区分 */
   const DEFAULT_TIME_BANDS = Object.freeze([
-    { id: 'b_morning', name: '朝', from: 8,  to: 10, enabled: true, color: '#7dd3fc' },
-    { id: 'b_lunch',   name: '昼', from: 11, to: 16, enabled: true, color: '#38bdf8' },
-    { id: 'b_night',   name: '夜', from: 17, to: 23, enabled: true, color: '#a855f7' }
+    { id: 'b_morning', name: '朝', from: 8, to: 10, enabled: true, color: '#7dd3fc' },
+    { id: 'b_lunch', name: '昼', from: 11, to: 16, enabled: true, color: '#38bdf8' },
+    { id: 'b_night', name: '夜', from: 17, to: 23, enabled: true, color: '#a855f7' }
   ]);
 
   /** プリセット定義 */
   const BAND_PRESETS = Object.freeze({
     standard: [
-      { id: 'b_morning', name: '朝', from: 8,  to: 10, enabled: true, color: '#7dd3fc' },
-      { id: 'b_lunch',   name: '昼', from: 11, to: 16, enabled: true, color: '#38bdf8' },
-      { id: 'b_night',   name: '夜', from: 17, to: 23, enabled: true, color: '#a855f7' }
+      { id: 'b_morning', name: '朝', from: 8, to: 10, enabled: true, color: '#7dd3fc' },
+      { id: 'b_lunch', name: '昼', from: 11, to: 16, enabled: true, color: '#38bdf8' },
+      { id: 'b_night', name: '夜', from: 17, to: 23, enabled: true, color: '#a855f7' }
     ],
     detail_5: [
-      { id: 'b_morning',   name: '朝',   from: 8,  to: 10, enabled: true, color: '#7dd3fc' },
-      { id: 'b_lunch',     name: '昼',   from: 11, to: 13, enabled: true, color: '#38bdf8' },
+      { id: 'b_morning', name: '朝', from: 8, to: 10, enabled: true, color: '#7dd3fc' },
+      { id: 'b_lunch', name: '昼', from: 11, to: 13, enabled: true, color: '#38bdf8' },
       { id: 'b_afternoon', name: '午後', from: 14, to: 16, enabled: true, color: '#34d399' },
-      { id: 'b_evening',   name: '夕方', from: 17, to: 19, enabled: true, color: '#d4af37' },
-      { id: 'b_night',     name: '夜',   from: 20, to: 23, enabled: true, color: '#a855f7' }
+      { id: 'b_evening', name: '夕方', from: 17, to: 19, enabled: true, color: '#d4af37' },
+      { id: 'b_night', name: '夜', from: 20, to: 23, enabled: true, color: '#a855f7' }
     ],
     lunch_dinner: [
-      { id: 'b_lunch',     name: '昼', from: 11, to: 14, enabled: true, color: '#38bdf8' },
-      { id: 'b_dinner',    name: '夜', from: 17, to: 21, enabled: true, color: '#a855f7' }
+      { id: 'b_lunch', name: '昼', from: 11, to: 14, enabled: true, color: '#38bdf8' },
+      { id: 'b_dinner', name: '夜', from: 17, to: 21, enabled: true, color: '#a855f7' }
     ],
     morning_night: [
-      { id: 'b_morning',   name: '朝', from: 8,  to: 11, enabled: true, color: '#7dd3fc' },
-      { id: 'b_night',     name: '夜', from: 18, to: 23, enabled: true, color: '#a855f7' }
+      { id: 'b_morning', name: '朝', from: 8, to: 11, enabled: true, color: '#7dd3fc' },
+      { id: 'b_night', name: '夜', from: 18, to: 23, enabled: true, color: '#a855f7' }
     ],
     three_shifts: [
-      { id: 'b_morning', name: '朝', from: 8,  to: 10, enabled: true, color: '#7dd3fc' },
-      { id: 'b_lunch',   name: '昼', from: 11, to: 16, enabled: true, color: '#38bdf8' },
-      { id: 'b_night',   name: '夜', from: 17, to: 23, enabled: true, color: '#a855f7' }
+      { id: 'b_morning', name: '朝', from: 8, to: 10, enabled: true, color: '#7dd3fc' },
+      { id: 'b_lunch', name: '昼', from: 11, to: 16, enabled: true, color: '#38bdf8' },
+      { id: 'b_night', name: '夜', from: 17, to: 23, enabled: true, color: '#a855f7' }
     ]
   });
 
@@ -66,31 +66,31 @@
 
   /** テーブル列定義 (group: hour=時間帯値 / cum=累計 / cmp=比較) */
   const TABLE_COLUMNS = Object.freeze([
-    { key: 'hour',            label: '時間',       group: 'hour', format: null },
-    { key: 'sales',           label: '金額',       group: 'hour', format: Fmt.yen, heat: 'sales' },
-    { key: 'customers',       label: '客数',       group: 'hour', format: (v) => Fmt.integer(v), heat: 'customers' },
-    { key: 'items',           label: '打数',       group: 'hour', format: (v) => Fmt.integer(v), heat: 'items' },
-    { key: 'discount',        label: '値引',       group: 'hour', format: Fmt.yen, heat: 'discount' },
-    { key: 'discountRate',    label: '値引率',     group: 'hour', format: (v) => Fmt.percent(v), heat: 'discount-rate' },
-    { key: 'cumSales',        label: '金額累計',   group: 'cum',  format: Fmt.yen },
-    { key: 'cumCustomers',    label: '客数累計',   group: 'cum',  format: (v) => Fmt.integer(v) },
-    { key: 'cumItems',        label: '打数累計',   group: 'cum',  format: (v) => Fmt.integer(v) },
-    { key: 'cumDiscount',     label: '値引累計',   group: 'cum',  format: Fmt.yen },
-    { key: 'cumDiscountRate', label: '値引累計率', group: 'cum',  format: (v) => Fmt.percent(v) }
+    { key: 'hour', label: '時間', group: 'hour', format: null },
+    { key: 'sales', label: '金額', group: 'hour', format: Fmt.yen, heat: 'sales' },
+    { key: 'customers', label: '客数', group: 'hour', format: (v) => Fmt.integer(v), heat: 'customers' },
+    { key: 'items', label: '打数', group: 'hour', format: (v) => Fmt.integer(v), heat: 'items' },
+    { key: 'discount', label: '値引', group: 'hour', format: Fmt.yen, heat: 'discount' },
+    { key: 'discountRate', label: '値引率', group: 'hour', format: (v) => Fmt.percent(v), heat: 'discount-rate' },
+    { key: 'cumSales', label: '金額累計', group: 'cum', format: Fmt.yen },
+    { key: 'cumCustomers', label: '客数累計', group: 'cum', format: (v) => Fmt.integer(v) },
+    { key: 'cumItems', label: '打数累計', group: 'cum', format: (v) => Fmt.integer(v) },
+    { key: 'cumDiscount', label: '値引累計', group: 'cum', format: Fmt.yen },
+    { key: 'cumDiscountRate', label: '値引累計率', group: 'cum', format: (v) => Fmt.percent(v) }
   ]);
 
   const COMPARE_COLUMNS = Object.freeze([
-    { key: 'cmpSales',        label: '売上 比較比', source: 'sales',        mode: 'ratio' },
-    { key: 'cmpCustomers',    label: '客数 比較比', source: 'customers',    mode: 'ratio' },
-    { key: 'cmpItems',        label: '打数 比較比', source: 'items',        mode: 'ratio' },
-    { key: 'cmpDiscountRate', label: '値引率 差',   source: 'discountRate', mode: 'point' }
+    { key: 'cmpSales', label: '売上 比較比', source: 'sales', mode: 'ratio' },
+    { key: 'cmpCustomers', label: '客数 比較比', source: 'customers', mode: 'ratio' },
+    { key: 'cmpItems', label: '打数 比較比', source: 'items', mode: 'ratio' },
+    { key: 'cmpDiscountRate', label: '値引率 差', source: 'discountRate', mode: 'point' }
   ]);
 
   const PRIMARY_COMPARE_COLUMNS = Object.freeze([
-    { key: 'cmpSales',        label: '売上 分析比', source: 'sales',        mode: 'ratio' },
-    { key: 'cmpCustomers',    label: '客数 分析比', source: 'customers',    mode: 'ratio' },
-    { key: 'cmpItems',        label: '打数 分析比', source: 'items',        mode: 'ratio' },
-    { key: 'cmpDiscountRate', label: '値引率 差',   source: 'discountRate', mode: 'point' }
+    { key: 'cmpSales', label: '売上 分析比', source: 'sales', mode: 'ratio' },
+    { key: 'cmpCustomers', label: '客数 分析比', source: 'customers', mode: 'ratio' },
+    { key: 'cmpItems', label: '打数 分析比', source: 'items', mode: 'ratio' },
+    { key: 'cmpDiscountRate', label: '値引率 差', source: 'discountRate', mode: 'point' }
   ]);
 
   const state = {
@@ -394,7 +394,7 @@
   }
 
   function applyBandChanges() {
-    if (state.primary) {
+    if (state.primary || state.compare) {
       renderShareBar(state.primary, state.compare);
       renderKpiPeakSplit(state.primary, state.compare);
     }
@@ -491,20 +491,43 @@
       state.rawMainFiles = (Array.isArray(saved.rawMainFiles) && saved.rawMainFiles.length > 0) ? saved.rawMainFiles : [];
       state.rawCompareFiles = (Array.isArray(saved.rawCompareFiles) && saved.rawCompareFiles.length > 0) ? saved.rawCompareFiles : [];
       state.aggMode = (saved.aggMode === 'sum' || saved.aggMode === 'avg') ? saved.aggMode : 'sum';
-      state.timeBands = (Array.isArray(saved.timeBands) && saved.timeBands.length > 0) ? saved.timeBands : JSON.parse(JSON.stringify(DEFAULT_TIME_BANDS));
+      if (Array.isArray(saved.timeBands) && saved.timeBands.length > 0) {
+        state.timeBands = saved.timeBands.slice(0, 12).map((b, idx) => {
+          const rawFrom = Number.isInteger(b && b.from) ? Math.max(0, Math.min(24, b.from)) : 8;
+          const rawTo = Number.isInteger(b && b.to) ? Math.max(0, Math.min(24, b.to)) : 23;
+          return {
+            id: (b && typeof b.id === 'string' && b.id.length <= 40) ? b.id : ('b_restored_' + idx),
+            name: (Parser ? Parser.sanitizeDisplayText(b && b.name, 15) : String((b && b.name) || '').slice(0, 15)) || ('区分' + (idx + 1)),
+            from: Math.min(rawFrom, rawTo),
+            to: Math.max(rawFrom, rawTo),
+            enabled: Boolean(b ? b.enabled : true),
+            color: (b && typeof b.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(b.color)) ? b.color : BAND_COLORS[idx % BAND_COLORS.length]
+          };
+        });
+      } else {
+        state.timeBands = JSON.parse(JSON.stringify(DEFAULT_TIME_BANDS));
+      }
       if (saved.visibility && typeof saved.visibility === 'object') {
-        Object.assign(state.visibility, saved.visibility);
+        const allowedVisKeys = ['sales', 'salesCompare', 'customers', 'items', 'discountRate', 'discount'];
+        allowedVisKeys.forEach((vk) => {
+          if (Object.prototype.hasOwnProperty.call(saved.visibility, vk)) {
+            state.visibility[vk] = Boolean(saved.visibility[vk]);
+          }
+        });
         document.querySelectorAll('.metric-chip').forEach((chip) => {
           const k = chip.dataset.metric;
           const series = chip.dataset.series;
           const visibilityKey = (k === 'sales' && series === 'compare') ? 'salesCompare' : k;
-          if (visibilityKey in state.visibility) {
+          if (Object.prototype.hasOwnProperty.call(state.visibility, visibilityKey)) {
             chip.setAttribute('aria-pressed', String(state.visibility[visibilityKey]));
           }
         });
       }
-      if (saved.sort && saved.sort.key) {
-        state.sort = saved.sort;
+      if (saved.sort && typeof saved.sort.key === 'string' && saved.sort.key.length <= 30) {
+        state.sort = {
+          key: saved.sort.key,
+          direction: saved.sort.direction === 'desc' ? 'desc' : 'asc'
+        };
       }
 
       updateAggModeButtons();
@@ -520,7 +543,7 @@
         updateFilePill('compare', null);
       }
       updateDashboard();
-      if (state.primary) {
+      if (state.primary || state.compare) {
         showStatus('「' + profileToLoad + '」の保存データを復元しました。', 'info');
       }
     } catch (e) {
@@ -609,10 +632,10 @@
     const wrapper = dom['chart-wrapper'];
     if (!wrapper) return;
     wrapper.addEventListener('dragover', (event) => {
-      if (!state.primary) event.preventDefault();
+      if (!state.primary && !state.compare) event.preventDefault();
     });
     wrapper.addEventListener('drop', (event) => {
-      if (state.primary) return;
+      if (state.primary || state.compare) return;
       event.preventDefault();
       event.stopPropagation();
       const files = event.dataTransfer && event.dataTransfer.files ? Array.from(event.dataTransfer.files) : [];
@@ -663,7 +686,8 @@
         continue;
       }
       if (file.size > Parser.MAX_FILE_SIZE_BYTES) {
-        errors.push(file.name + ': サイズ超過 (上限5MB)');
+        const maxMb = Math.round(Parser.MAX_FILE_SIZE_BYTES / (1024 * 1024));
+        errors.push(file.name + ': サイズ超過 (上限' + maxMb + 'MB)');
         continue;
       }
 
@@ -739,7 +763,9 @@
             rawMainFiles: (slot === 'main') ? merged : (prevSaved.rawMainFiles || []),
             rawCompareFiles: (slot === 'compare') ? merged : (prevSaved.rawCompareFiles || []),
             aggMode: prevSaved.aggMode || state.aggMode,
-            activeBands: prevSaved.activeBands || state.activeBands
+            timeBands: prevSaved.timeBands || state.timeBands,
+            visibility: prevSaved.visibility || state.visibility,
+            sort: prevSaved.sort || state.sort
           };
           await HourlyStorage.saveState(toSave, resolvedStore);
         }
@@ -1172,7 +1198,7 @@
     const cleaned = cleanDuplicateProfiles(state.profiles);
     if (cleaned.length !== state.profiles.length) {
       state.profiles = cleaned;
-      if (HourlyStorage) HourlyStorage.saveProfiles(state.profiles).catch(() => {});
+      if (HourlyStorage) HourlyStorage.saveProfiles(state.profiles).catch(() => { });
     }
 
     select.replaceChildren();
@@ -1618,7 +1644,7 @@
       badgeEl.classList.add('hidden');
     }
 
-    let persistedMap = {};
+    const persistedMap = Object.create(null);
     let hasPersistedData = false;
     if (HourlyStorage) {
       try {
@@ -1817,13 +1843,13 @@
         if (!primaryData && distinctStores.size > 1 && Parser && typeof Parser.aggregate === 'function') {
           try {
             primaryData = Parser.aggregate(dedupe(allMainFilesPool), state.aggMode || 'sum');
-          } catch (e) {}
+          } catch (e) { }
         }
         const distinctCompareStores = new Set(allCompareFilesPool.map((f) => f.meta?.storeName).filter((s) => s && s !== '店舗名不明' && s !== '全店' && s !== '全店舗'));
         if (!compareData && distinctCompareStores.size > 1 && Parser && typeof Parser.aggregate === 'function') {
           try {
             compareData = Parser.aggregate(dedupe(allCompareFilesPool), state.aggMode || 'sum');
-          } catch (e) {}
+          } catch (e) { }
         }
       }
 
@@ -2035,30 +2061,47 @@
 
   function updateDashboard() {
     const primary = state.primary;
-    const compare = primary ? state.compare : null;
-    const hasData = Boolean(primary);
+    const compare = state.compare;
+    const hasPrimary = Boolean(primary);
+    const hasCompare = Boolean(compare);
+    const hasBoth = hasPrimary && hasCompare;
+    const hasData = hasPrimary || hasCompare;
 
     dom['chart-placeholder'].classList.toggle('hidden', hasData);
     dom['main-chart-canvas'].classList.toggle('hidden', !hasData);
     dom['share-section'].classList.toggle('hidden', !hasData);
-    dom['compare-legend'].classList.toggle('hidden', !compare);
+    dom['compare-legend'].classList.toggle('hidden', !hasCompare);
+    if (dom['legend-main-label'] && dom['legend-main-label'].parentElement) {
+      dom['legend-main-label'].parentElement.classList.toggle('hidden', !hasPrimary);
+    }
     dom['btn-export-png'].disabled = !hasData;
 
-    if (dom['chip-sales-compare']) {
-      dom['chip-sales-compare'].classList.toggle('hidden', !compare);
-    }
     if (dom['chip-sales-main']) {
-      dom['chip-sales-main'].textContent = compare ? '売上（分析）' : '売上';
+      dom['chip-sales-main'].classList.toggle('hidden', !hasPrimary);
+      dom['chip-sales-main'].textContent = hasBoth ? '売上（分析）' : '売上';
+    }
+    if (dom['chip-sales-compare']) {
+      dom['chip-sales-compare'].classList.toggle('hidden', !hasCompare);
+      dom['chip-sales-compare'].textContent = '売上（比較）';
     }
 
     if (dom['table-view-toggle']) {
-      dom['table-view-toggle'].classList.toggle('hidden', !compare);
+      dom['table-view-toggle'].classList.toggle('hidden', !hasBoth);
     }
-    if (!compare && state.tableView !== 'primary') {
+    if (hasBoth) {
+      const isCmpView = state.tableView === 'compare';
+      if (dom['btn-table-view-primary']) dom['btn-table-view-primary'].classList.toggle('active', !isCmpView);
+      if (dom['btn-table-view-compare']) dom['btn-table-view-compare'].classList.toggle('active', isCmpView);
+      if (dom['table-main-title']) {
+        dom['table-main-title'].textContent = isCmpView ? '時間帯別 実績一覧（比較データ）' : '時間帯別 実績一覧（分析データ）';
+      }
+    } else if (hasCompare) {
+      if (dom['table-main-title']) dom['table-main-title'].textContent = '時間帯別 実績一覧（比較データ）';
+    } else {
       state.tableView = 'primary';
       if (dom['btn-table-view-primary']) dom['btn-table-view-primary'].classList.add('active');
       if (dom['btn-table-view-compare']) dom['btn-table-view-compare'].classList.remove('active');
-      if (dom['table-main-title']) dom['table-main-title'].textContent = '時間帯別 実績一覧';
+      if (dom['table-main-title']) dom['table-main-title'].textContent = '時間帯別データ一覧';
     }
 
     if (!hasData) {
@@ -2073,7 +2116,7 @@
     updateTitles(primary, compare);
     renderKpis(primary, compare);
     HourlyChart.renderMain(dom['main-chart-canvas'], dom['chart-tooltip'], primary, compare, state.visibility, setActiveRow);
-    syncDiscountChipAvailability(primary);
+    syncDiscountChipAvailability(primary, compare);
     renderShareBar(primary, compare);
     renderTableHeader();
     renderTable();
@@ -2081,21 +2124,32 @@
 
   function updateTitles(primary, compare) {
     const modeLabel = state.aggMode === 'avg' ? '【時間帯平均】' : '【時間帯合算】';
-    let subtitle = modeLabel + ' ' + primary.meta.dateLabel + ' ' + primary.meta.storeName + ' ／ 08:00 〜 23:00';
-    if (primary.fileCount > 1) subtitle += ' (' + primary.fileCount + 'ファイル)';
-    if (compare) {
-      subtitle += ' ／ 比較: ' + compare.meta.dateLabel + ' ' + compare.meta.storeName + (compare.fileCount > 1 ? ' (' + compare.fileCount + '件)' : '');
+    let subtitle = '';
+    if (primary) {
+      subtitle = modeLabel + ' ' + primary.meta.dateLabel + ' ' + primary.meta.storeName + ' ／ 08:00 〜 23:00';
+      if (primary.fileCount > 1) subtitle += ' (' + primary.fileCount + 'ファイル)';
+      if (compare) {
+        subtitle += ' ／ 比較: ' + compare.meta.dateLabel + ' ' + compare.meta.storeName + (compare.fileCount > 1 ? ' (' + compare.fileCount + '件)' : '');
+      }
+    } else if (compare) {
+      subtitle = modeLabel + ' 比較: ' + compare.meta.dateLabel + ' ' + compare.meta.storeName + ' ／ 08:00 〜 23:00';
+      if (compare.fileCount > 1) subtitle += ' (' + compare.fileCount + '件)';
     }
     dom['chart-sub-title'].textContent = subtitle;
-    dom['legend-main-label'].textContent = '分析: ' + primary.meta.dateLabel + ' ' + primary.meta.storeName + (primary.fileCount > 1 ? ' (' + primary.fileCount + '件)' : '');
-    dom['legend-compare-label'].textContent = compare ? '比較: ' + compare.meta.dateLabel + ' ' + compare.meta.storeName + (compare.fileCount > 1 ? ' (' + compare.fileCount + '件)' : '') : '比較データ';
+    dom['legend-main-label'].textContent = primary
+      ? '分析: ' + primary.meta.dateLabel + ' ' + primary.meta.storeName + (primary.fileCount > 1 ? ' (' + primary.fileCount + '件)' : '')
+      : '分析データ';
+    dom['legend-compare-label'].textContent = compare
+      ? '比較: ' + compare.meta.dateLabel + ' ' + compare.meta.storeName + (compare.fileCount > 1 ? ' (' + compare.fileCount + '件)' : '')
+      : '比較データ';
   }
 
-  function syncDiscountChipAvailability(primary) {
+  function syncDiscountChipAvailability(primary, compare) {
     const chip = document.querySelector('.metric-chip[data-metric="discount"]');
     if (!chip) return;
-    chip.disabled = !primary.hasDiscountColumn;
-    chip.title = primary.hasDiscountColumn ? '' : 'このデータには値引列がありません';
+    const hasDiscount = Boolean((primary && primary.hasDiscountColumn) || (compare && compare.hasDiscountColumn));
+    chip.disabled = !hasDiscount;
+    chip.title = hasDiscount ? '' : 'このデータには値引列がありません';
   }
 
   function setTextWithPop(id, text) {
@@ -2130,11 +2184,86 @@
     node.classList.remove('hidden');
   }
 
+  function setKpiRatioValue(id, cur, base) {
+    const node = document.getElementById(id);
+    if (!node) return;
+    node.replaceChildren();
+
+    const r = Fmt.ratio(cur, base);
+    let toneClass = 'kpi-ratio-neutral';
+    if (Fmt.isNum(r) && r !== 100) {
+      toneClass = r > 100 ? 'kpi-ratio-up' : 'kpi-ratio-down';
+    }
+    node.className = 'kpi-value ' + toneClass;
+
+    const prefix = document.createElement('span');
+    prefix.className = 'kpi-ratio-prefix';
+    prefix.textContent = '比較比';
+
+    const ratioSpan = document.createElement('span');
+    ratioSpan.textContent = Fmt.ratioText(r);
+
+    node.append(prefix, ratioSpan);
+    node.classList.remove('value-updated');
+    void node.offsetWidth;
+    node.classList.add('value-updated');
+  }
+
+  function resetKpiValueClass(id) {
+    const node = document.getElementById(id);
+    if (node) {
+      node.className = 'kpi-value';
+    }
+  }
+
+  function setActualAndCompareText(id, actualText, diffValue, formatDiffFn, compareText) {
+    const node = document.getElementById(id);
+    if (!node) return;
+    node.replaceChildren();
+    node.className = 'kpi-compare-val kpi-actual-block';
+
+    const actualRow = document.createElement('div');
+    actualRow.className = 'kpi-actual-row';
+
+    const actualMain = document.createElement('span');
+    actualMain.className = 'kpi-actual-main';
+    actualMain.textContent = actualText;
+    actualRow.appendChild(actualMain);
+
+    if (Fmt.isNum(diffValue)) {
+      const diffBadge = document.createElement('span');
+      let tone = 'badge-neutral';
+      if (diffValue > 0) tone = 'badge-up';
+      else if (diffValue < 0) tone = 'badge-down';
+      diffBadge.className = 'kpi-badge kpi-diff-badge ' + tone;
+      const sign = diffValue > 0 ? '+' : (diffValue < 0 ? '▲' : '');
+      diffBadge.textContent = sign + formatDiffFn(Math.abs(diffValue));
+      actualRow.appendChild(diffBadge);
+    }
+
+    node.appendChild(actualRow);
+
+    if (compareText) {
+      const compareRow = document.createElement('div');
+      compareRow.className = 'kpi-compare-subrow';
+      const tag = document.createElement('span');
+      tag.className = 'kpi-compare-tag';
+      tag.textContent = '[比較]';
+      const val = document.createElement('span');
+      val.className = 'kpi-compare-num';
+      val.textContent = ' ' + compareText;
+      compareRow.append(tag, val);
+      node.appendChild(compareRow);
+    }
+
+    node.classList.remove('hidden');
+  }
+
   function hideCompareText(id) {
     const node = document.getElementById(id);
     if (!node) return;
     node.replaceChildren();
-    node.classList.add('hidden');
+    node.className = 'kpi-compare-val hidden';
   }
 
   function renderBadge(slotId, numericDiff, text, goodDirection) {
@@ -2158,56 +2287,72 @@
   // ---------------------------------------------------------------------------
 
   function renderKpis(primary, compare) {
-    const t = primary.totals;
+    const baseDS = primary || compare;
+    if (!baseDS) return;
+    const isCompareOnly = !primary && Boolean(compare);
+    const hasBoth = Boolean(primary && compare);
+    const t = baseDS.totals;
     const peak = t.peak;
     const isAvg = state.aggMode === 'avg';
+    const compareSuffix = isCompareOnly ? '（比較）' : '';
 
     // 1. 売上実績
-    if (dom['kpi-sales-label']) dom['kpi-sales-label'].textContent = isAvg ? '平均売上実績' : '売上合計実績';
-    setTextWithPop('kpi-sales', Fmt.yen(t.sales));
+    if (dom['kpi-sales-label']) dom['kpi-sales-label'].textContent = (isAvg ? '平均売上実績' : '売上合計実績') + compareSuffix;
+    if (!hasBoth) {
+      resetKpiValueClass('kpi-sales');
+      setTextWithPop('kpi-sales', Fmt.yen(t.sales));
+    }
     setText('kpi-sales-sub', peak.sales ? 'ピーク ' + peak.sales.label + '（' + Fmt.yen(peak.sales.value) + '）' : 'ピーク時間帯: -');
 
     // 2. 客数実績
-    if (dom['kpi-customers-label']) dom['kpi-customers-label'].textContent = isAvg ? '平均客数実績' : '客数合計実績';
-    setTextWithPop('kpi-customers', Fmt.integer(t.customers, ' 人'));
+    if (dom['kpi-customers-label']) dom['kpi-customers-label'].textContent = (isAvg ? '平均客数実績' : '客数合計実績') + compareSuffix;
+    if (!hasBoth) {
+      resetKpiValueClass('kpi-customers');
+      setTextWithPop('kpi-customers', Fmt.integer(t.customers, ' 人'));
+    }
     setText('kpi-customers-sub', peak.customers ? 'ピーク ' + peak.customers.label + '（' + Fmt.integer(peak.customers.value, '人') + '）' : 'ピーク時間帯: -');
 
     // 3. 打数実績
-    if (dom['kpi-items-label']) dom['kpi-items-label'].textContent = isAvg ? '平均買上打数' : '買上打数合計';
-    setTextWithPop('kpi-items', Fmt.integer(t.items, ' 打数'));
+    if (dom['kpi-items-label']) dom['kpi-items-label'].textContent = (isAvg ? '平均買上打数' : '買上打数合計') + compareSuffix;
+    if (!hasBoth) {
+      resetKpiValueClass('kpi-items');
+      setTextWithPop('kpi-items', Fmt.integer(t.items, ' 打数'));
+    }
     setText('kpi-items-sub', '買上打数: ' + Fmt.decimal(t.itemsPerCustomer, ' 打数/人'));
 
     // 4. 単価 (客単価 & 一品単価)
-    setTextWithPop('kpi-avg-spend', Fmt.yen(t.avgSpend));
+    if (!hasBoth) {
+      resetKpiValueClass('kpi-avg-spend');
+      setTextWithPop('kpi-avg-spend', Fmt.yen(t.avgSpend));
+    }
     setText('kpi-avg-price-sub', '一品単価: ' + Fmt.yen(t.avgItemPrice));
 
-    // 5. 値引率 & 値引金額
+    // 5. 値引率 & 値引金額 (現状維持)
     setTextWithPop('kpi-discount-rate', Fmt.percent(t.discountRate));
     setText('kpi-discount-rate-sub', '値引額 ' + Fmt.yen(t.discount) +
       (peak.discountRate ? ' ／ 最大 ' + peak.discountRate.label + '（' + Fmt.percent(peak.discountRate.value) + '）' : ''));
 
-    // 6. ピーク構成比連動
+    // 6. ピーク構成比連動 (現状維持)
     renderKpiPeakSplit(primary, compare);
 
-    // 比較バッジおよび比較数値 (1〜5)
-    if (compare) {
+    // 比較バッジおよび比較数値 (1〜5) は分析・比較の両方が存在する場合に表示
+    if (hasBoth) {
       const c = compare.totals;
-      const ratioBadge = (id, cur, base) => {
-        const r = Fmt.ratio(cur, base);
-        renderBadge(id, Fmt.isNum(r) ? r - 100 : null, '比較比 ' + Fmt.ratioText(r), 'up');
-      };
 
       // 分析データの現時間帯（最新実績スロット）を特定（棒グラフホバーの累計表示と同様）
-      let cutoffIdx = -1;
+      let cutoffHour = null;
+      let curSlot = null;
       for (let i = primary.slots.length - 1; i >= 0; i--) {
         if (primary.slots[i].hasData) {
-          cutoffIdx = i;
+          curSlot = primary.slots[i];
+          cutoffHour = curSlot.hour;
           break;
         }
       }
 
-      const curSlot = cutoffIdx !== -1 ? primary.slots[cutoffIdx] : null;
-      const cmpSlot = (cutoffIdx !== -1 && compare.slots) ? compare.slots[cutoffIdx] : null;
+      const cmpSlot = (cutoffHour !== null && Array.isArray(compare.slots))
+        ? compare.slots.find((s) => s.hour === cutoffHour)
+        : null;
 
       // 分析データの現時間帯累計値
       const curCumSales = curSlot && Fmt.isNum(curSlot.cumSales) ? curSlot.cumSales : t.sales;
@@ -2219,20 +2364,47 @@
       const cmpCumCustomers = cmpSlot && Fmt.isNum(cmpSlot.cumCustomers) ? cmpSlot.cumCustomers : c.customers;
       const cmpCumItems = cmpSlot && Fmt.isNum(cmpSlot.cumItems) ? cmpSlot.cumItems : c.items;
 
-      // 売上合計実績・客数合計実績・買上打数合計の3つを現時間帯累計対比で算出
-      ratioBadge('kpi-sales-badge', curCumSales, cmpCumSales);
-      ratioBadge('kpi-customers-badge', curCumCustomers, cmpCumCustomers);
-      ratioBadge('kpi-items-badge', curCumItems, cmpCumItems);
-      ratioBadge('kpi-price-badge', t.avgSpend, c.avgSpend);
+      // 1〜4 (売上・客数・打数・単価): 対比を上部に大きく表示し、実績・比較値を下部に表示
+      setKpiRatioValue('kpi-sales', curCumSales, cmpCumSales);
+      setKpiRatioValue('kpi-customers', curCumCustomers, cmpCumCustomers);
+      setKpiRatioValue('kpi-items', curCumItems, cmpCumItems);
+      setKpiRatioValue('kpi-avg-spend', t.avgSpend, c.avgSpend);
 
+      setActualAndCompareText(
+        'kpi-sales-compare',
+        Fmt.yen(t.sales),
+        Fmt.isNum(curCumSales) && Fmt.isNum(cmpCumSales) ? curCumSales - cmpCumSales : null,
+        (v) => Fmt.yen(v),
+        Fmt.yen(cmpCumSales)
+      );
+      setActualAndCompareText(
+        'kpi-customers-compare',
+        Fmt.integer(t.customers, ' 人'),
+        Fmt.isNum(curCumCustomers) && Fmt.isNum(cmpCumCustomers) ? curCumCustomers - cmpCumCustomers : null,
+        (v) => Fmt.integer(v, ' 人'),
+        Fmt.integer(cmpCumCustomers, ' 人')
+      );
+      setActualAndCompareText(
+        'kpi-items-compare',
+        Fmt.integer(t.items, ' 打数'),
+        Fmt.isNum(curCumItems) && Fmt.isNum(cmpCumItems) ? curCumItems - cmpCumItems : null,
+        (v) => Fmt.integer(v, ' 打数'),
+        Fmt.integer(cmpCumItems, ' 打数')
+      );
+      setActualAndCompareText(
+        'kpi-avg-spend-compare',
+        '客単価: ' + Fmt.yen(t.avgSpend),
+        Fmt.isNum(t.avgSpend) && Fmt.isNum(c.avgSpend) ? t.avgSpend - c.avgSpend : null,
+        (v) => Fmt.yen(v),
+        '客単価: ' + Fmt.yen(c.avgSpend) + ' ／ 一品: ' + Fmt.yen(c.avgItemPrice)
+      );
+
+      ['kpi-sales-badge', 'kpi-customers-badge', 'kpi-items-badge', 'kpi-price-badge']
+        .forEach((id) => renderBadge(id, null, null));
+
+      // 5. 値引率 (現状維持)
       const d = Fmt.pointDiff(t.discountRate, c.discountRate);
       renderBadge('kpi-discount-rate-badge', d, '比較差 ' + Fmt.pointText(d), 'down');
-
-      // 比較データの実績数値を表示 (現時間帯までの累計値を表示)
-      setCompareText('kpi-sales-compare', Fmt.yen(cmpCumSales));
-      setCompareText('kpi-customers-compare', Fmt.integer(cmpCumCustomers, ' 人'));
-      setCompareText('kpi-items-compare', Fmt.integer(cmpCumItems, ' 打数'));
-      setCompareText('kpi-avg-spend-compare', '客単価: ' + Fmt.yen(c.avgSpend) + ' ／ 一品: ' + Fmt.yen(c.avgItemPrice));
       setCompareText('kpi-discount-rate-compare', '値引率: ' + Fmt.percent(c.discountRate) + '（' + Fmt.yen(c.discount) + '）');
     } else {
       ['kpi-sales-badge', 'kpi-customers-badge', 'kpi-items-badge', 'kpi-price-badge', 'kpi-discount-rate-badge']
@@ -2241,25 +2413,28 @@
         .forEach(hideCompareText);
     }
 
-    // スパークライン（比較データがある場合は点線で重ねて描画）
-    const hasCompare = Boolean(compare);
-    const series = (key) => primary.slots.map((s) => (s.hasData ? s[key] : null));
-    const cSeries = (key) => (hasCompare ? compare.slots.map((s) => (s.hasData ? s[key] : null)) : null);
+    // スパークライン（比較データのみの場合は破線のみ、両方ある場合は実線＋破線で描画）
+    const pSeries = (key) => (primary ? primary.slots.map((s) => (s.hasData ? s[key] : null)) : null);
+    const cSeries = (key) => (compare ? compare.slots.map((s) => (s.hasData ? s[key] : null)) : null);
 
-    HourlyChart.renderSparkline(document.getElementById('spark-sales'), series('sales'), 'sales', cSeries('sales'));
-    HourlyChart.renderSparkline(document.getElementById('spark-customers'), series('customers'), 'customers', cSeries('customers'));
-    HourlyChart.renderSparkline(document.getElementById('spark-items'), series('items'), 'items', cSeries('items'));
-    HourlyChart.renderSparkline(document.getElementById('spark-discount-rate'), series('discountRate'), 'discountRate', cSeries('discountRate'));
+    HourlyChart.renderSparkline(document.getElementById('spark-sales'), pSeries('sales'), 'sales', cSeries('sales'));
+    HourlyChart.renderSparkline(document.getElementById('spark-customers'), pSeries('customers'), 'customers', cSeries('customers'));
+    HourlyChart.renderSparkline(document.getElementById('spark-items'), pSeries('items'), 'items', cSeries('items'));
+    HourlyChart.renderSparkline(document.getElementById('spark-discount-rate'), pSeries('discountRate'), 'discountRate', cSeries('discountRate'));
 
-    // スパークラインのミニ凡例表示制御
+    // スパークラインのミニ凡例表示制御（分析・比較の両方が存在する場合のみ表示）
     ['spark-sales-legend', 'spark-customers-legend', 'spark-items-legend', 'spark-discount-rate-legend'].forEach((id) => {
       const el = document.getElementById(id);
-      if (el) el.classList.toggle('hidden', !hasCompare);
+      if (el) el.classList.toggle('hidden', !hasBoth);
     });
   }
 
   function renderKpiPeakSplit(primary, compare) {
-    const total = primary.totals.sales;
+    const baseDS = primary || compare;
+    if (!baseDS) return;
+    const isCompareOnly = !primary && Boolean(compare);
+    const hasBoth = Boolean(primary && compare);
+    const total = baseDS.totals.sales;
     const activeBands = state.timeBands.filter((b) => b.enabled);
 
     // タイトル更新: 有効な時間帯区分名に動的連動
@@ -2269,6 +2444,7 @@
     } else if (activeBands.length > 5) {
       titleText = '時間帯別 売上構成比 (' + activeBands.length + '区分)';
     }
+    if (isCompareOnly) titleText += '（比較）';
     setText('kpi-peak-split-title', titleText);
 
     const cardEl = document.querySelector('.kpi-card.peak-split');
@@ -2290,7 +2466,7 @@
 
     // 各有効区分の売上および構成比を算出
     const bandStats = activeBands.map((b) => {
-      const sales = primary.slots
+      const sales = baseDS.slots
         .filter((s) => s.hasData && s.hour >= b.from && s.hour <= b.to)
         .reduce((acc, s) => acc + (s.sales ?? 0), 0);
       const share = total > 0 ? (sales / total) * 100 : 0;
@@ -2305,7 +2481,7 @@
     setText('kpi-peak-split-sub', subVal);
 
     let cBandStats = null;
-    if (compare && compare.totals.sales > 0 && bandStats.length > 0) {
+    if (hasBoth && compare.totals.sales > 0 && bandStats.length > 0) {
       const cTotal = compare.totals.sales;
       cBandStats = activeBands.map((b) => {
         const sales = compare.slots
@@ -2336,14 +2512,24 @@
       renderBadge('kpi-peak-split-badge', null, null);
     }
 
-    // 時間帯区分に色分けした横棒グラフ（スパークライン）を描画（比較データがある場合は上下2段）
-    HourlyChart.renderBandSparkline(document.getElementById('spark-peak-split'), bandStats, cBandStats);
+    // 時間帯区分に色分けした横棒グラフ（スパークライン）を描画
+    if (isCompareOnly) {
+      HourlyChart.renderBandSparkline(document.getElementById('spark-peak-split'), [], bandStats);
+    } else {
+      HourlyChart.renderBandSparkline(document.getElementById('spark-peak-split'), bandStats, cBandStats);
+    }
     const peakLegendEl = document.getElementById('spark-peak-split-legend');
     if (peakLegendEl) peakLegendEl.classList.toggle('hidden', !cBandStats);
   }
 
   function resetKpis() {
-    ['kpi-sales', 'kpi-customers', 'kpi-items', 'kpi-avg-spend', 'kpi-discount-rate', 'kpi-peak-split'].forEach((id) => setText(id, '-'));
+    if (dom['kpi-sales-label']) dom['kpi-sales-label'].textContent = '売上実績';
+    if (dom['kpi-customers-label']) dom['kpi-customers-label'].textContent = '客数実績';
+    if (dom['kpi-items-label']) dom['kpi-items-label'].textContent = '買上打数';
+    ['kpi-sales', 'kpi-customers', 'kpi-items', 'kpi-avg-spend', 'kpi-discount-rate', 'kpi-peak-split'].forEach((id) => {
+      resetKpiValueClass(id);
+      setText(id, '-');
+    });
     setText('kpi-sales-sub', 'ピーク: -');
     setText('kpi-customers-sub', 'ピーク: -');
     setText('kpi-items-sub', '買上打数: - 打数/人');
@@ -2364,14 +2550,20 @@
   }
 
   function renderShareBar(primary, compare) {
-    const total = primary.totals.sales;
     dom['share-bar'].replaceChildren();
     if (dom['share-bar-compare']) dom['share-bar-compare'].replaceChildren();
     dom['share-legend'].replaceChildren();
     if (dom['share-meta-main']) dom['share-meta-main'].textContent = '';
     if (dom['share-meta-compare']) dom['share-meta-compare'].textContent = '';
 
-    if (!Fmt.isNum(total) || total <= 0) return;
+    const mainBarContainer = dom['share-bar'] ? dom['share-bar'].parentElement : null;
+    const hasPrimary = Boolean(primary && Fmt.isNum(primary.totals.sales) && primary.totals.sales > 0);
+    const hasCompare = Boolean(compare && Fmt.isNum(compare.totals.sales) && compare.totals.sales > 0);
+
+    if (mainBarContainer) mainBarContainer.classList.toggle('hidden', !hasPrimary);
+    if (dom['share-bar-compare-container']) dom['share-bar-compare-container'].classList.toggle('hidden', !hasCompare);
+
+    if (!hasPrimary && !hasCompare) return;
 
     const activeBands = state.timeBands.filter((b) => b.enabled);
     if (activeBands.length === 0) {
@@ -2379,40 +2571,40 @@
       msg.className = 'share-legend-item';
       msg.textContent = '※表示対象の時間帯区分が選択されていません。「時間帯区分を設定」から区分を有効にしてください。';
       dom['share-legend'].appendChild(msg);
+      if (mainBarContainer) mainBarContainer.classList.add('hidden');
       if (dom['share-bar-compare-container']) dom['share-bar-compare-container'].classList.add('hidden');
       return;
     }
 
-    // 分析データメタ情報
-    if (dom['share-meta-main']) {
-      dom['share-meta-main'].textContent =
-        primary.meta.dateLabel + ' ' + primary.meta.storeName + ' （売上合計: ' + Fmt.yen(total) + '）';
+    let primaryBandData = null;
+    if (hasPrimary) {
+      const total = primary.totals.sales;
+      if (dom['share-meta-main']) {
+        dom['share-meta-main'].textContent =
+          primary.meta.dateLabel + ' ' + primary.meta.storeName + ' （売上合計: ' + Fmt.yen(total) + '）';
+      }
+
+      primaryBandData = activeBands.map((band) => {
+        const sales = primary.slots
+          .filter((s) => s.hasData && s.hour >= band.from && s.hour <= band.to)
+          .reduce((acc, s) => acc + (s.sales ?? 0), 0);
+        const share = (sales / total) * 100;
+        return { band, sales, share };
+      });
+
+      primaryBandData.forEach(({ band, sales, share }) => {
+        const segment = document.createElement('div');
+        segment.className = 'share-segment';
+        segment.style.backgroundColor = band.color || '#38bdf8';
+        segment.style.setProperty('--share', share.toFixed(2));
+        segment.textContent = share >= 6 ? share.toFixed(1) + '%' : '';
+        const rangeText = String(band.from).padStart(2, '0') + ':00〜' + String(band.to).padStart(2, '0') + ':00';
+        segment.setAttribute('title', '【分析】' + band.name + ' (' + rangeText + '): ' + Fmt.yen(sales) + '（' + share.toFixed(1) + '%）');
+        dom['share-bar'].appendChild(segment);
+      });
     }
 
-    // 分析データバー構築
-    const primaryBandData = activeBands.map((band) => {
-      const sales = primary.slots
-        .filter((s) => s.hasData && s.hour >= band.from && s.hour <= band.to)
-        .reduce((acc, s) => acc + (s.sales ?? 0), 0);
-      const share = (sales / total) * 100;
-      return { band, sales, share };
-    });
-
-    primaryBandData.forEach(({ band, sales, share }) => {
-      const segment = document.createElement('div');
-      segment.className = 'share-segment';
-      segment.style.backgroundColor = band.color || '#38bdf8';
-      segment.style.setProperty('--share', share.toFixed(2));
-      segment.textContent = share >= 6 ? share.toFixed(1) + '%' : '';
-      const rangeText = String(band.from).padStart(2, '0') + ':00〜' + String(band.to).padStart(2, '0') + ':00';
-      segment.setAttribute('title', '【分析】' + band.name + ' (' + rangeText + '): ' + Fmt.yen(sales) + '（' + share.toFixed(1) + '%）');
-      dom['share-bar'].appendChild(segment);
-    });
-
-    // 比較データが存在するか確認
-    const hasCompare = !!(compare && compare.totals.sales > 0);
     let compareBandData = null;
-
     if (hasCompare) {
       const cTotal = compare.totals.sales;
       if (dom['share-meta-compare']) {
@@ -2440,19 +2632,12 @@
           dom['share-bar-compare'].appendChild(segment);
         });
       }
-
-      if (dom['share-bar-compare-container']) {
-        dom['share-bar-compare-container'].classList.remove('hidden');
-      }
-    } else {
-      if (dom['share-bar-compare-container']) {
-        dom['share-bar-compare-container'].classList.add('hidden');
-      }
     }
 
-    // 凡例生成（比較データがある場合は分析 vs 比較の構成比と比率差を表示）
-    primaryBandData.forEach((pData, idx) => {
-      const band = pData.band;
+    // 凡例生成（両方ある場合は分析 vs 比較の構成比と比率差、片方のみの場合は存在する側を表示）
+    const baseBandData = primaryBandData || compareBandData || [];
+    baseBandData.forEach((bData, idx) => {
+      const band = bData.band;
       const rangeText = String(band.from).padStart(2, '0') + ':00〜' + String(band.to).padStart(2, '0') + ':00';
       const legend = document.createElement('span');
       legend.className = 'share-legend-item';
@@ -2467,13 +2652,13 @@
 
       const valMain = document.createElement('strong');
       valMain.className = 'share-legend-val';
-      valMain.textContent = Fmt.yen(pData.sales) + '（' + pData.share.toFixed(1) + '%）';
+      valMain.textContent = Fmt.yen(bData.sales) + '（' + bData.share.toFixed(1) + '%）';
 
       legend.append(swatch, label, valMain);
 
-      if (hasCompare && compareBandData && compareBandData[idx]) {
+      if (hasPrimary && hasCompare && compareBandData && compareBandData[idx]) {
         const cData = compareBandData[idx];
-        const diffPt = pData.share - cData.share;
+        const diffPt = bData.share - cData.share;
         const diffSpan = document.createElement('span');
         diffSpan.className = 'share-legend-diff';
         diffSpan.style.marginLeft = '6px';
@@ -2518,9 +2703,15 @@
     renderTable();
   }
 
+  function getEffectiveTableView() {
+    if (!state.primary && state.compare) return 'compare';
+    if (state.primary && !state.compare) return 'primary';
+    return state.tableView === 'compare' ? 'compare' : 'primary';
+  }
+
   function activeColumns() {
     if (!state.compare || !state.primary) return TABLE_COLUMNS;
-    return state.tableView === 'compare'
+    return getEffectiveTableView() === 'compare'
       ? TABLE_COLUMNS.concat(PRIMARY_COMPARE_COLUMNS)
       : TABLE_COLUMNS.concat(COMPARE_COLUMNS);
   }
@@ -2558,7 +2749,7 @@
   }
 
   function changeSort(key) {
-    if (!state.primary) return;
+    if (!state.primary && !state.compare) return;
     if (state.sort.key === key) {
       state.sort.direction = state.sort.direction === 'asc' ? 'desc' : 'asc';
     } else {
@@ -2578,15 +2769,17 @@
   }
 
   function sortedSlotIndexes() {
-    const isCompareView = state.tableView === 'compare' && state.compare;
+    const isCompareView = getEffectiveTableView() === 'compare';
     const currentDS = isCompareView ? state.compare : state.primary;
     const otherDS = isCompareView ? state.primary : state.compare;
+    if (!currentDS || !Array.isArray(currentDS.slots)) return [];
     const col = activeColumns().find((c) => c.key === state.sort.key) || TABLE_COLUMNS[0];
     const indexes = currentDS.slots.map((_, i) => i);
     if (col.key === 'hour') {
       return state.sort.direction === 'asc' ? indexes : indexes.reverse();
     }
-    const valueOf = (i) => compareValue(currentDS.slots[i], col, otherDS ? otherDS.slots[i] : null);
+    const otherSlotOf = (slot) => (otherDS && Array.isArray(otherDS.slots) ? otherDS.slots.find((s) => s.hour === slot.hour) : null);
+    const valueOf = (i) => compareValue(currentDS.slots[i], col, otherSlotOf(currentDS.slots[i]));
     const factor = state.sort.direction === 'asc' ? 1 : -1;
     return indexes.sort((a, b) => {
       const va = valueOf(a);
@@ -2623,9 +2816,11 @@
   function renderTable() {
     const primary = state.primary;
     const compare = state.compare;
-    const isCompareView = state.tableView === 'compare' && compare;
+    if (!primary && !compare) return;
+    const isCompareView = getEffectiveTableView() === 'compare';
     const currentDS = isCompareView ? compare : primary;
     const otherDS = isCompareView ? primary : compare;
+    if (!currentDS || !Array.isArray(currentDS.slots)) return;
     const cmpCols = isCompareView ? PRIMARY_COMPARE_COLUMNS : COMPARE_COLUMNS;
 
     const body = dom['table-body'];
@@ -2633,13 +2828,13 @@
     body.replaceChildren();
     rowByIndex.clear();
 
-    const maxima = {};
+    const maxima = Object.create(null);
     TABLE_COLUMNS.forEach((col) => { if (col.heat) maxima[col.key] = columnMax(currentDS.slots, col.key); });
     const peakSalesIndex = currentDS.totals.peak.sales ? currentDS.totals.peak.sales.index : null;
 
     sortedSlotIndexes().forEach((index) => {
       const slot = currentDS.slots[index];
-      const otherSlot = otherDS ? otherDS.slots[index] : null;
+      const otherSlot = (otherDS && Array.isArray(otherDS.slots)) ? otherDS.slots.find((s) => s.hour === slot.hour) : null;
       const tr = document.createElement('tr');
       tr.dataset.index = String(index);
       tr.tabIndex = 0;
@@ -2818,13 +3013,20 @@
   }
 
   function exportPng() {
-    if (!state.primary) return;
-    const meta = state.primary.meta;
+    const baseDS = state.primary || state.compare;
+    if (!baseDS) return;
+    const meta = baseDS.meta;
     const modeTag = state.aggMode === 'avg' ? '_平均' : '_合算';
-    const name = ('時間帯別売上_' + sanitizeFileNamePart(meta.isoDate || '日付不明') + '_' + sanitizeFileNamePart(meta.storeName) + modeTag)
+    const prefixTag = (!state.primary && state.compare) ? '時間帯別売上_比較_' : '時間帯別売上_';
+    const name = (prefixTag + sanitizeFileNamePart(meta.isoDate || '日付不明') + '_' + sanitizeFileNamePart(meta.storeName) + modeTag)
       .slice(0, MAX_EXPORT_NAME_LENGTH) + '.png';
-    let title = '時間帯別 売上・客数・打数・値引率 ｜ ' + meta.dateLabel + ' ' + meta.storeName;
-    if (state.compare) title += '  vs  ' + state.compare.meta.dateLabel + ' ' + state.compare.meta.storeName;
+    let title = '時間帯別 売上・客数・打数・値引率 ｜ ';
+    if (state.primary) {
+      title += meta.dateLabel + ' ' + meta.storeName;
+      if (state.compare) title += '  vs  ' + state.compare.meta.dateLabel + ' ' + state.compare.meta.storeName;
+    } else {
+      title += '【比較】' + meta.dateLabel + ' ' + meta.storeName;
+    }
     try {
       HourlyChart.exportImage(name, title);
       showStatus('グラフをPNG画像として保存しました: ' + name, 'success');
@@ -2925,7 +3127,7 @@
     const next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
     try {
       global.localStorage.setItem(THEME_STORAGE_KEY, next);
-    } catch (error) {}
+    } catch (error) { }
     applyTheme(next, true);
   }
 
@@ -2942,7 +3144,7 @@
     if (shouldRerender) {
       if (state.currentViewMode === 'kanban') {
         renderKanbanView();
-      } else if (state.primary) {
+      } else if (state.primary || state.compare) {
         updateDashboard();
       }
     }
