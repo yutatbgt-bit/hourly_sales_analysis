@@ -49,7 +49,15 @@
   }
 
   function ratioText(value) {
-    return isNum(value) ? value.toFixed(1) + '%' : EMPTY;
+    if (!isNum(value)) return EMPTY;
+    let rounded = Number(value.toFixed(1));
+    // 100%未満（前年割れ）が四捨五入で 100.0% と表示される不整合を防ぐ
+    if (value < 100 && rounded >= 100) {
+      rounded = 99.9;
+    } else if (value > 100 && rounded <= 100) {
+      rounded = 100.1;
+    }
+    return rounded.toFixed(1) + '%';
   }
 
   function pointText(value) {

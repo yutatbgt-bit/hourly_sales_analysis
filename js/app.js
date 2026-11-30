@@ -1942,24 +1942,13 @@
       titleWrap.appendChild(title);
 
       // 時間累計の売上対比と客数対比を算出（現時間帯までの累計）
-      let cutoffIdx = -1;
-      if (primaryData && Array.isArray(primaryData.slots)) {
-        for (let i = primaryData.slots.length - 1; i >= 0; i--) {
-          if (primaryData.slots[i].hasData) {
-            cutoffIdx = i;
-            break;
-          }
-        }
-      }
-
-      const curSlot = (cutoffIdx !== -1 && primaryData && primaryData.slots) ? primaryData.slots[cutoffIdx] : null;
-      const cmpSlot = (cutoffIdx !== -1 && compareData && compareData.slots) ? compareData.slots[cutoffIdx] : null;
+      const { curSlot, cmpSlot } = getCutoffCumContext(primaryData, compareData);
 
       const curSales = curSlot && Fmt.isNum(curSlot.cumSales) ? curSlot.cumSales : (primaryData && primaryData.totals ? primaryData.totals.sales : null);
       const curCust = curSlot && Fmt.isNum(curSlot.cumCustomers) ? curSlot.cumCustomers : (primaryData && primaryData.totals ? primaryData.totals.customers : null);
 
-      const cmpSales = cmpSlot && Fmt.isNum(cmpSlot.cumSales) ? cmpSlot.cumSales : (compareData && compareData.totals ? compareData.totals.sales : null);
-      const cmpCust = cmpSlot && Fmt.isNum(cmpSlot.cumCustomers) ? cmpSlot.cumCustomers : (compareData && compareData.totals ? compareData.totals.customers : null);
+      const cmpSales = cmpSlot && Fmt.isNum(cmpSlot.cumSales) ? cmpSlot.cumSales : (!curSlot && compareData && compareData.totals ? compareData.totals.sales : null);
+      const cmpCust = cmpSlot && Fmt.isNum(cmpSlot.cumCustomers) ? cmpSlot.cumCustomers : (!curSlot && compareData && compareData.totals ? compareData.totals.customers : null);
 
       const createStatBadge = (label, curVal, cmpVal, isYen = false) => {
         const badge = document.createElement('span');
@@ -2184,6 +2173,41 @@
     node.classList.remove('hidden');
   }
 
+  function getCutoffCumContext(primaryDS, compareDS) {
+    let curSlot = null;
+    if (primaryDS && Array.isArray(primaryDS.slots)) {
+      for (let i = primaryDS.slots.length - 1; i >= 0; i--) {
+        if (primaryDS.slots[i] && primaryDS.slots[i].hasData) {
+          curSlot = primaryDS.slots[i];
+          break;
+        }
+      }
+    }
+
+    let cmpSlot = null;
+    if (compareDS && Array.isArray(compareDS.slots)) {
+      if (curSlot) {
+        const cutoffHour = curSlot.hour;
+        for (let i = compareDS.slots.length - 1; i >= 0; i--) {
+          const s = compareDS.slots[i];
+          if (s && s.hasData && s.hour <= cutoffHour) {
+            cmpSlot = s;
+            break;
+          }
+        }
+      } else {
+        for (let i = compareDS.slots.length - 1; i >= 0; i--) {
+          if (compareDS.slots[i] && compareDS.slots[i].hasData) {
+            cmpSlot = compareDS.slots[i];
+            break;
+          }
+        }
+      }
+    }
+
+    return { curSlot, cmpSlot };
+  }
+
   function setKpiRatioValue(id, cur, base) {
     const node = document.getElementById(id);
     if (!node) return;
@@ -2340,19 +2364,7 @@
       const c = compare.totals;
 
       // 分析データの現時間帯（最新実績スロット）を特定（棒グラフホバーの累計表示と同様）
-      let cutoffHour = null;
-      let curSlot = null;
-      for (let i = primary.slots.length - 1; i >= 0; i--) {
-        if (primary.slots[i].hasData) {
-          curSlot = primary.slots[i];
-          cutoffHour = curSlot.hour;
-          break;
-        }
-      }
-
-      const cmpSlot = (cutoffHour !== null && Array.isArray(compare.slots))
-        ? compare.slots.find((s) => s.hour === cutoffHour)
-        : null;
+      const { curSlot, cmpSlot } = getCutoffCumContext(primary, compare);
 
       // 分析データの現時間帯累計値
       const curCumSales = curSlot && Fmt.isNum(curSlot.cumSales) ? curSlot.cumSales : t.sales;
@@ -2360,9 +2372,9 @@
       const curCumItems = curSlot && Fmt.isNum(curSlot.cumItems) ? curSlot.cumItems : t.items;
 
       // 比較データの現時間帯累計値（ホバー累計表示対象と完全一致）
-      const cmpCumSales = cmpSlot && Fmt.isNum(cmpSlot.cumSales) ? cmpSlot.cumSales : c.sales;
-      const cmpCumCustomers = cmpSlot && Fmt.isNum(cmpSlot.cumCustomers) ? cmpSlot.cumCustomers : c.customers;
-      const cmpCumItems = cmpSlot && Fmt.isNum(cmpSlot.cumItems) ? cmpSlot.cumItems : c.items;
+      const cmpCumSales = cmpSlot && Fmt.isNum(cmpSlot.cumSales) ? cmpSlot.cumSales : (!curSlot ? c.sales : null);
+      const cmpCumCustomers = cmpSlot && Fmt.isNum(cmpSlot.cumCustomers) ? cmpSlot.cumCustomers : (!curSlot ? c.customers : null);
+      const cmpCumItems = cmpSlot && Fmt.isNum(cmpSlot.cumItems) ? cmpSlot.cumItems : (!curSlot ? c.items : null);
 
       // 1〜4 (売上・客数・打数・単価): 対比を上部に大きく表示し、実績・比較値を下部に表示
       setKpiRatioValue('kpi-sales', curCumSales, cmpCumSales);
@@ -2914,15 +2926,7 @@
       const c = otherDS.totals;
 
       // 現時間帯（currentDSの最新実績スロット）の特定
-      let cutoffIdx = -1;
-      for (let idx = currentDS.slots.length - 1; idx >= 0; idx--) {
-        if (currentDS.slots[idx].hasData) {
-          cutoffIdx = idx;
-          break;
-        }
-      }
-      const curSlot = cutoffIdx !== -1 ? currentDS.slots[cutoffIdx] : null;
-      const othSlot = (cutoffIdx !== -1 && otherDS.slots) ? otherDS.slots[cutoffIdx] : null;
+      const { curSlot, cmpSlot: othSlot } = getCutoffCumContext(currentDS, otherDS);
 
       const cumKeyMap = {
         sales: 'cumSales',
