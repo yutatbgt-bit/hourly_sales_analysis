@@ -2508,6 +2508,7 @@ button.file-pill:hover {
 
 .profile-dialog {
   padding: 0;
+  margin: auto;
   border: 1px solid var(--card-border);
   border-radius: var(--radius-lg);
   background: var(--card-bg);
@@ -2516,6 +2517,123 @@ button.file-pill:hover {
   width: 90%;
   max-width: 420px;
   backdrop-filter: blur(16px);
+}
+
+.reset-select-dialog {
+  max-width: 480px;
+}
+
+.reset-options-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 4px 0 6px;
+}
+
+.reset-option-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 11px 13px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--card-border);
+  background: rgba(255, 255, 255, 0.03);
+  cursor: pointer;
+  transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+  user-select: none;
+}
+
+.reset-option-card:hover {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.reset-option-card:focus-within {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.reset-option-card.option-main.is-selected {
+  border-color: rgba(56, 189, 248, 0.65);
+  background: rgba(56, 189, 248, 0.1);
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.16);
+}
+
+.reset-option-card.option-compare.is-selected {
+  border-color: rgba(168, 85, 247, 0.65);
+  background: rgba(168, 85, 247, 0.1);
+  box-shadow: 0 0 14px rgba(168, 85, 247, 0.16);
+}
+
+.reset-option-card.option-both.is-selected {
+  border-color: rgba(248, 113, 113, 0.65);
+  background: rgba(248, 113, 113, 0.1);
+  box-shadow: 0 0 14px rgba(248, 113, 113, 0.18);
+}
+
+.reset-option-radio {
+  margin-top: 3px;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  cursor: pointer;
+  accent-color: #ef4444;
+}
+
+.reset-option-card.option-main .reset-option-radio {
+  accent-color: #38bdf8;
+}
+
+.reset-option-card.option-compare .reset-option-radio {
+  accent-color: #a855f7;
+}
+
+.reset-option-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.reset-option-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-main);
+  line-height: 1.35;
+}
+
+.reset-option-desc {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+:root[data-theme="light"] .reset-option-card {
+  background: rgba(0, 0, 0, 0.02);
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+:root[data-theme="light"] .reset-option-card:hover {
+  background: rgba(0, 0, 0, 0.045);
+  border-color: rgba(15, 23, 42, 0.24);
+}
+
+:root[data-theme="light"] .reset-option-card.option-main.is-selected {
+  border-color: rgba(2, 132, 199, 0.65);
+  background: rgba(2, 132, 199, 0.08);
+  box-shadow: 0 2px 10px rgba(2, 132, 199, 0.12);
+}
+
+:root[data-theme="light"] .reset-option-card.option-compare.is-selected {
+  border-color: rgba(124, 58, 237, 0.65);
+  background: rgba(124, 58, 237, 0.08);
+  box-shadow: 0 2px 10px rgba(124, 58, 237, 0.12);
+}
+
+:root[data-theme="light"] .reset-option-card.option-both.is-selected {
+  border-color: rgba(220, 38, 38, 0.65);
+  background: rgba(220, 38, 38, 0.08);
+  box-shadow: 0 2px 10px rgba(220, 38, 38, 0.14);
 }
 
 .profile-dialog::backdrop {

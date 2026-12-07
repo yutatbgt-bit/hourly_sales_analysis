@@ -278,65 +278,144 @@
     }
   }
 
+  const ALLOWED_CLEAR_TARGETS = Object.freeze(['main', 'compare', 'both']);
+  const THEME_STORAGE_KEY = 'hourly_sales_theme';
+  const ALLOWED_STATE_KEYS = Object.freeze([
+    'rawMainFiles',
+    'rawCompareFiles',
+    'primary',
+    'compare',
+    'aggMode',
+    'timeBands',
+    'visibility',
+    'sort'
+  ]);
+
   /**
-   * 全店舗の保存データを一括削除 (完全走査パージ)
-   * - 店舗一覧メタデータ（PROFILES_META_KEY）は保護
-   * - IndexedDB 内の全売上レコード（dashboard_state::* および dashboard_state）を完全削除
-   * - localStorage 内のキャッシュも安全に走査消去
+   * 保存済み状態オブジェクトから指定スロットのデータのみを安全に消去した新オブジェクトを生成
+   * Prototype Pollution 対策として許可キーのみを抽出コピーする
+   * @param {unknown} rawRecord
+   * @param {'main'|'compare'} target
+   * @returns {object|null}
    */
-  async function clearAllStoresData() {
+  function buildSlotClearedRecord(rawRecord, target) {
+    if (!rawRecord || typeof rawRecord !== 'object' || Array.isArray(rawRecord)) {
+      return null;
+    }
+    const clean = {};
+    ALLOWED_STATE_KEYS.forEach((key) => {
+      if (Object.hasOwn(rawRecord, key)) {
+        clean[key] = rawRecord[key];
+      }
+    });
+
+    if (target === 'main') {
+      clean.rawMainFiles = [];
+      clean.primary = null;
+    } else if (target === 'compare') {
+      clean.rawCompareFiles = [];
+      clean.compare = null;
+    }
+    return clean;
+  }
+
+  /**
+   * 全店舗プロファイルの保存データを対象スロット別に一括削除
+   * - 店舗一覧メタデータ（PROFILES_META_KEY）およびテーマ設定は常に保護
+   * - target: 'main' (分析データのみ) | 'compare' (比較データのみ) | 'both' (両方すべて)
+   * @param {'main'|'compare'|'both'} target
+   * @returns {Promise<boolean>}
+   */
+  async function clearStoresDataByTarget(target) {
+    if (!ALLOWED_CLEAR_TARGETS.includes(target)) {
+      throw new Error('不正な削除対象が指定されました。');
+    }
+
     try {
       const db = await openDatabase();
-      await new Promise((resolve) => {
+      await new Promise((resolve, reject) => {
         try {
           const tx = db.transaction(STORE_NAME, 'readwrite');
           const store = tx.objectStore(STORE_NAME);
 
-          if (typeof store.getAllKeys === 'function') {
-            const req = store.getAllKeys();
-            req.onsuccess = () => {
-              const keys = req.result || [];
-              keys.forEach((k) => {
-                if (k !== PROFILES_META_KEY) {
-                  store.delete(k);
+          if (target === 'both') {
+            if (typeof store.getAllKeys === 'function') {
+              const req = store.getAllKeys();
+              req.onsuccess = () => {
+                const keys = req.result || [];
+                keys.forEach((k) => {
+                  if (k !== PROFILES_META_KEY) {
+                    store.delete(k);
+                  }
+                });
+              };
+            } else if (typeof store.openCursor === 'function') {
+              const cursorReq = store.openCursor();
+              cursorReq.onsuccess = (e) => {
+                const cursor = e.target.result;
+                if (cursor) {
+                  if (cursor.key !== PROFILES_META_KEY) cursor.delete();
+                  cursor.continue();
                 }
-              });
-            };
+              };
+            }
           } else if (typeof store.openCursor === 'function') {
             const cursorReq = store.openCursor();
             cursorReq.onsuccess = (e) => {
               const cursor = e.target.result;
-              if (cursor) {
-                if (cursor.key !== PROFILES_META_KEY) cursor.delete();
-                cursor.continue();
+              if (!cursor) return;
+              if (cursor.key !== PROFILES_META_KEY) {
+                const updated = buildSlotClearedRecord(cursor.value, target);
+                if (updated) {
+                  cursor.update(updated);
+                } else {
+                  cursor.delete();
+                }
               }
+              cursor.continue();
             };
           }
 
           tx.oncomplete = () => resolve();
-          tx.onerror = () => resolve();
-          tx.onabort = () => resolve();
+          tx.onerror = (e) => reject(e.target.error || new Error('IndexedDB clear transaction failed'));
+          tx.onabort = () => reject(new Error('IndexedDB clear transaction aborted'));
         } catch (ex) {
-          console.warn('[HourlyStorage] clearAllStoresData tx error:', ex);
-          resolve();
+          reject(ex);
         }
       });
     } catch (e) {
-      console.warn('[HourlyStorage] openDatabase failed in clearAllStoresData:', e);
+      console.warn('[HourlyStorage] clearStoresDataByTarget IndexedDB operation failed:', e);
     }
 
     try {
       if (typeof window !== 'undefined' && window.localStorage) {
-        const keysToRemove = [];
+        const keysToProcess = [];
         for (let i = 0; i < localStorage.length; i++) {
           const k = localStorage.key(i);
-          if (k && k !== PROFILES_META_KEY) {
+          if (k && k !== PROFILES_META_KEY && k !== THEME_STORAGE_KEY) {
             if (k.indexOf('dashboard_state') === 0 || k.indexOf('hourly_sales_') === 0) {
-              keysToRemove.push(k);
+              keysToProcess.push(k);
             }
           }
         }
-        keysToRemove.forEach((k) => { localStorage.removeItem(k); });
+        keysToProcess.forEach((k) => {
+          if (target === 'both') {
+            localStorage.removeItem(k);
+            return;
+          }
+          try {
+            const raw = localStorage.getItem(k);
+            const parsed = raw ? JSON.parse(raw) : null;
+            const updated = buildSlotClearedRecord(parsed, target);
+            if (updated) {
+              localStorage.setItem(k, JSON.stringify(updated));
+            } else {
+              localStorage.removeItem(k);
+            }
+          } catch (_parseErr) {
+            localStorage.removeItem(k);
+          }
+        });
       }
     } catch (e) {
       console.warn('[HourlyStorage] clear localStorage failed:', e);
@@ -345,15 +424,24 @@
     return true;
   }
 
+  /**
+   * 全店舗の保存データを一括削除 (完全走査パージ)
+   */
+  async function clearAllStoresData() {
+    return clearStoresDataByTarget('both');
+  }
+
   global.HourlyStorage = Object.freeze({
     DEFAULT_PROFILE_NAME,
     INITIAL_SEED_STORES,
+    ALLOWED_CLEAR_TARGETS,
     getProfiles,
     saveProfiles,
     saveState,
     loadState,
     loadAllProfilesState,
     clearState,
+    clearStoresDataByTarget,
     clearAllStoresData,
     deleteProfile
   });

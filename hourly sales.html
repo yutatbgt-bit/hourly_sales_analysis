@@ -23,7 +23,7 @@
     href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700&display=swap"
     rel="stylesheet">
 
-  <link rel="stylesheet" href="css/style.css?v=20261127_kpi">
+  <link rel="stylesheet" href="css/style.css?v=20261206_reset">
 </head>
 
 <body>
@@ -136,7 +136,7 @@
           データ一覧を隠す ▲
         </button>
 
-        <button type="button" id="btn-reset-data" class="header-icon-btn btn-reset-data" title="全店舗の売上データを一括削除します"
+        <button type="button" id="btn-reset-data" class="header-icon-btn btn-reset-data" title="全店舗の売上データを一括削除します（分析・比較・両方を選択可）"
           aria-label="全店舗の売上データを一括削除">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -512,21 +512,44 @@
   </dialog>
 
   <!-- 全店舗データ一括削除確認ダイアログ -->
-  <dialog id="reset-confirm-dialog" class="profile-dialog" aria-labelledby="reset-dialog-title">
+  <dialog id="reset-confirm-dialog" class="profile-dialog reset-select-dialog" aria-labelledby="reset-dialog-title">
     <div class="profile-dialog-content">
       <div class="profile-dialog-header">
         <h3 id="reset-dialog-title" class="profile-dialog-title">全店舗データの一括削除</h3>
         <button type="button" id="btn-close-reset-dialog" class="dialog-close-btn" aria-label="閉じる">×</button>
       </div>
       <div class="profile-dialog-body">
-        <p class="delete-dialog-message">全店舗に保存された売上実績データを一括削除しますか？</p>
+        <p class="delete-dialog-message">一括削除するデータの対象を選択してください。</p>
+        <div class="reset-options-group" role="radiogroup" aria-labelledby="reset-dialog-title">
+          <label class="reset-option-card option-main is-selected" for="radio-reset-main">
+            <input type="radio" id="radio-reset-main" name="reset-target-option" value="main" class="reset-option-radio" checked>
+            <span class="reset-option-text">
+              <span class="reset-option-title">分析データを一括削除</span>
+              <span class="reset-option-desc">全店舗の分析データスロットをすべて消去します（比較データは保持）</span>
+            </span>
+          </label>
+          <label class="reset-option-card option-compare" for="radio-reset-compare">
+            <input type="radio" id="radio-reset-compare" name="reset-target-option" value="compare" class="reset-option-radio">
+            <span class="reset-option-text">
+              <span class="reset-option-title">比較データを一括削除</span>
+              <span class="reset-option-desc">全店舗の比較データスロットをすべて消去します（分析データは保持）</span>
+            </span>
+          </label>
+          <label class="reset-option-card option-both" for="radio-reset-both">
+            <input type="radio" id="radio-reset-both" name="reset-target-option" value="both" class="reset-option-radio">
+            <span class="reset-option-text">
+              <span class="reset-option-title">分析データと比較データの両方を一括削除</span>
+              <span class="reset-option-desc">全店舗の両スロットをすべて消去し、初期状態に戻します</span>
+            </span>
+          </label>
+        </div>
         <p class="delete-dialog-subtext">
-          ※全店舗の分析データおよび比較データがすべて消去され、初期状態に戻ります。<br>※登録済みの店舗名一覧（プロファイル）はそのまま保持されます。<br>※この操作は取り消せません。</p>
+          ※登録済みの店舗名一覧（プロファイル）はそのまま保持されます。<br>※この操作は取り消せません。</p>
       </div>
       <div class="profile-dialog-footer">
         <button type="button" id="btn-cancel-reset-dialog" class="btn btn-secondary btn-sm">キャンセル</button>
         <button type="button" id="btn-confirm-reset-dialog"
-          class="btn btn-accent btn-delete-confirm btn-sm">一括削除を実行</button>
+          class="btn btn-accent btn-delete-confirm btn-sm">分析データを一括削除</button>
       </div>
     </div>
   </dialog>
@@ -534,10 +557,10 @@
   <script src="vendor/chart.umd.min.js?v=20261103_v5"></script>
   <script src="vendor/xlsx.full.min.js?v=20261103_v5"></script>
   <script src="js/format.js?v=20261126_v1"></script>
-  <script src="js/storage.js?v=20261126_v1"></script>
+  <script src="js/storage.js?v=20261206_reset"></script>
   <script src="js/parser.js?v=20261126_v1"></script>
   <script src="js/chart.js?v=20261126_v1"></script>
-  <script src="js/app.js?v=20261127_kpi"></script>
+  <script src="js/app.js?v=20261206_reset"></script>
 </body>
 
 </html>

@@ -23,6 +23,17 @@
 
   const THEME_STORAGE_KEY = 'hourly_sales_theme';
   const ALLOWED_THEMES = Object.freeze(['dark', 'light']);
+  const ALLOWED_RESET_TARGETS = Object.freeze(['main', 'compare', 'both']);
+  const RESET_CONFIRM_LABELS = Object.freeze({
+    main: '分析データを一括削除',
+    compare: '比較データを一括削除',
+    both: '両方のデータを一括削除'
+  });
+  const RESET_COMPLETE_MESSAGES = Object.freeze({
+    main: '全店舗の「分析データ」を一括削除しました。',
+    compare: '全店舗の「比較データ」を一括削除しました。',
+    both: '全店舗の「分析データ」と「比較データ」を一括削除しました。'
+  });
   const STATUS_AUTO_HIDE_MS = 6000;
   const MAX_EXPORT_NAME_LENGTH = 100;
 
@@ -108,7 +119,8 @@
     statusTimerId: null,
     profiles: [HourlyStorage ? HourlyStorage.DEFAULT_PROFILE_NAME : 'デフォルト'],
     currentProfile: HourlyStorage ? HourlyStorage.DEFAULT_PROFILE_NAME : 'デフォルト',
-    currentViewMode: 'single' // 'single' | 'kanban'
+    currentViewMode: 'single', // 'single' | 'kanban'
+    isResettingData: false
   };
 
   const dom = {};
@@ -142,7 +154,8 @@
       'profile-error-message', 'btn-cancel-profile-dialog', 'btn-save-profile-dialog',
       'btn-view-single', 'btn-view-kanban', 'kanban-view-container', 'kanban-grid', 'kanban-store-count-badge',
       'delete-confirm-dialog', 'delete-dialog-title', 'btn-close-delete-dialog', 'delete-target-store-name', 'btn-cancel-delete-dialog', 'btn-confirm-delete-dialog',
-      'reset-confirm-dialog', 'reset-dialog-title', 'btn-close-reset-dialog', 'btn-cancel-reset-dialog', 'btn-confirm-reset-dialog'
+      'reset-confirm-dialog', 'reset-dialog-title', 'btn-close-reset-dialog', 'btn-cancel-reset-dialog', 'btn-confirm-reset-dialog',
+      'radio-reset-main', 'radio-reset-compare', 'radio-reset-both'
     ];
     ids.forEach((id) => {
       const node = document.getElementById(id);
@@ -189,15 +202,7 @@
     }
 
     // 全店舗データ一括削除確認ダイアログ
-    if (dom['btn-close-reset-dialog']) {
-      dom['btn-close-reset-dialog'].addEventListener('click', closeResetConfirmDialog);
-    }
-    if (dom['btn-cancel-reset-dialog']) {
-      dom['btn-cancel-reset-dialog'].addEventListener('click', closeResetConfirmDialog);
-    }
-    if (dom['btn-confirm-reset-dialog']) {
-      dom['btn-confirm-reset-dialog'].addEventListener('click', executeResetAllStoresData);
-    }
+    setupResetDialogEvents();
 
     // 店舗プロファイル削除確認ダイアログ
     if (dom['btn-close-delete-dialog']) {
@@ -1457,10 +1462,74 @@
     showStatus('店舗プロファイル「' + targetName + '」を削除しました。', 'info');
   }
 
+  function getSelectedResetTarget() {
+    const dialog = dom['reset-confirm-dialog'];
+    if (!dialog) return null;
+    const checked = dialog.querySelector('input[name="reset-target-option"]:checked');
+    if (!checked || typeof checked.value !== 'string') return null;
+    return ALLOWED_RESET_TARGETS.includes(checked.value) ? checked.value : null;
+  }
+
+  function syncResetDialogSelectionUI() {
+    const dialog = dom['reset-confirm-dialog'];
+    if (!dialog) return;
+    const target = getSelectedResetTarget();
+    dialog.querySelectorAll('.reset-option-card').forEach((card) => {
+      const radio = card.querySelector('input[name="reset-target-option"]');
+      card.classList.toggle('is-selected', Boolean(radio && radio.checked));
+    });
+    const confirmBtn = dom['btn-confirm-reset-dialog'];
+    if (confirmBtn && target && Object.hasOwn(RESET_CONFIRM_LABELS, target)) {
+      confirmBtn.textContent = RESET_CONFIRM_LABELS[target];
+    }
+  }
+
+  function setupResetDialogEvents() {
+    if (dom['btn-close-reset-dialog']) {
+      dom['btn-close-reset-dialog'].addEventListener('click', () => {
+        if (!state.isResettingData) closeResetConfirmDialog();
+      });
+    }
+    if (dom['btn-cancel-reset-dialog']) {
+      dom['btn-cancel-reset-dialog'].addEventListener('click', () => {
+        if (!state.isResettingData) closeResetConfirmDialog();
+      });
+    }
+    if (dom['btn-confirm-reset-dialog']) {
+      dom['btn-confirm-reset-dialog'].addEventListener('click', executeResetStoresData);
+    }
+    const dialog = dom['reset-confirm-dialog'];
+    if (dialog) {
+      dialog.querySelectorAll('input[name="reset-target-option"]').forEach((radio) => {
+        radio.addEventListener('change', syncResetDialogSelectionUI);
+      });
+      dialog.addEventListener('click', (e) => {
+        if (e.target === dialog && !state.isResettingData) {
+          closeResetConfirmDialog();
+        }
+      });
+      dialog.addEventListener('cancel', (e) => {
+        if (state.isResettingData) {
+          e.preventDefault();
+        }
+      });
+    }
+  }
+
   function openResetConfirmDialog() {
+    if (state.isResettingData) return;
     const dialog = dom['reset-confirm-dialog'];
     const cancelBtn = dom['btn-cancel-reset-dialog'];
     if (!dialog) return;
+
+    // 比較データ単体表示中のみ「比較データ」を初期選択、それ以外は「分析データ」を初期選択
+    const defaultTarget = (!state.primary && Boolean(state.compare)) ? 'compare' : 'main';
+    const defaultRadio = dom['radio-reset-' + defaultTarget];
+    if (defaultRadio) {
+      defaultRadio.checked = true;
+    }
+    syncResetDialogSelectionUI();
+
     if (typeof dialog.showModal === 'function') {
       dialog.showModal();
     } else {
@@ -1480,49 +1549,97 @@
   }
 
   /**
-   * 全店舗の売上実績データを一括削除する実行処理
+   * 選択された対象（分析データ / 比較データ / 両方）に応じて全店舗のスロットデータを一括削除
    * - 登録済み店舗名プロファイル一覧は保持
-   * - 全店舗の保存データ（IndexedDB/localStorage）を一括クリア
-   * - メモリ上のデータセットを初期化し、即座にUIへ反映
+   * - IndexedDB/localStorage の全店舗データから対象スロットを完全消去
+   * - メモリ上のデータセット・進行中読込シーケンスを更新し、即座にUIへ反映
    */
-  async function executeResetAllStoresData() {
+  async function executeResetStoresData() {
+    if (state.isResettingData) return;
+    const target = getSelectedResetTarget();
+    if (!target) {
+      showStatus('削除対象が正しく選択されていません。', 'error');
+      return;
+    }
+
+    state.isResettingData = true;
+    const confirmBtn = dom['btn-confirm-reset-dialog'];
+    const cancelBtn = dom['btn-cancel-reset-dialog'];
+    const closeBtn = dom['btn-close-reset-dialog'];
+    if (confirmBtn) confirmBtn.disabled = true;
+    if (cancelBtn) cancelBtn.disabled = true;
+    if (closeBtn) closeBtn.disabled = true;
+
     try {
       if (HourlyStorage) {
-        await HourlyStorage.clearAllStoresData();
+        if (typeof HourlyStorage.clearStoresDataByTarget === 'function') {
+          await HourlyStorage.clearStoresDataByTarget(target);
+        } else if (target === 'both' && typeof HourlyStorage.clearAllStoresData === 'function') {
+          await HourlyStorage.clearAllStoresData();
+        }
       }
 
-      state.rawMainFiles = [];
-      state.rawCompareFiles = [];
-      state.primary = null;
-      state.compare = null;
-      state.loadSequence.main++;
-      state.loadSequence.compare++;
-      state.sort = { key: 'hour', direction: 'asc' };
-      state.activeRowIndex = null;
-      state.timeBands = JSON.parse(JSON.stringify(DEFAULT_TIME_BANDS));
+      const clearMain = target === 'main' || target === 'both';
+      const clearCompare = target === 'compare' || target === 'both';
 
-      updateFilePill('main', null);
-      updateFilePill('compare', null);
-      renderBandSettingsList();
+      if (clearMain) {
+        state.rawMainFiles = [];
+        state.primary = null;
+        state.loadSequence.main++;
+        if (dom['file-input-main']) dom['file-input-main'].value = '';
+        if (dom['file-manager-dialog'] && dom['file-manager-dialog'].open && activeFileManagerSlot === 'main') {
+          closeFileManager();
+        }
+      }
+
+      if (clearCompare) {
+        state.rawCompareFiles = [];
+        state.compare = null;
+        state.loadSequence.compare++;
+        if (dom['file-input-compare']) dom['file-input-compare'].value = '';
+        if (dom['file-manager-dialog'] && dom['file-manager-dialog'].open && activeFileManagerSlot === 'compare') {
+          closeFileManager();
+        }
+      }
+
+      if (target === 'both') {
+        state.sort = { key: 'hour', direction: 'asc' };
+        state.activeRowIndex = null;
+        state.timeBands = JSON.parse(JSON.stringify(DEFAULT_TIME_BANDS));
+        renderBandSettingsList();
+      }
+
+      recomputeAggregates();
       updateDashboard();
 
       if (global.HourlyChart && typeof global.HourlyChart.destroyKanbanCharts === 'function') {
         global.HourlyChart.destroyKanbanCharts();
       }
 
-      const kanbanBadge = dom['kanban-store-count-badge'];
-      if (kanbanBadge) {
-        kanbanBadge.textContent = 'データ連携: 0店舗';
-        kanbanBadge.classList.add('hidden');
+      if (state.currentViewMode === 'kanban') {
+        await renderKanbanView();
+      } else {
+        const kanbanGrid = dom['kanban-grid'];
+        if (kanbanGrid) kanbanGrid.replaceChildren();
+        const kanbanBadge = dom['kanban-store-count-badge'];
+        if (kanbanBadge) {
+          kanbanBadge.textContent = 'データ連携: 0店舗';
+          kanbanBadge.classList.add('hidden');
+        }
       }
 
-      await renderKanbanView();
       closeResetConfirmDialog();
-      showStatus('全店舗の売上データを一括削除しました。', 'info');
+      showStatus(RESET_COMPLETE_MESSAGES[target], 'info');
     } catch (err) {
-      console.error('[executeResetAllStoresData] 一括削除エラー:', err);
+      console.error('[executeResetStoresData] 一括削除エラー:', err);
       closeResetConfirmDialog();
-      showStatus('全店舗データの一括削除中にエラーが発生しました。', 'error');
+      showStatus('データの一括削除中にエラーが発生しました。', 'error');
+    } finally {
+      state.isResettingData = false;
+      if (confirmBtn) confirmBtn.disabled = false;
+      if (cancelBtn) cancelBtn.disabled = false;
+      if (closeBtn) closeBtn.disabled = false;
+      syncResetDialogSelectionUI();
     }
   }
 
