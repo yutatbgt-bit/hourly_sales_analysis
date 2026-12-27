@@ -1031,6 +1031,253 @@
     sparkCharts.set(canvas.id, chart);
   }
 
+  /** A4印刷出力用の固定ライトテーマ（ダークモード表示中でも紙面で鮮明に読める高コントラスト配色） */
+  const PRINT_LIGHT_THEME = Object.freeze({
+    isLight: true,
+    colors: Object.freeze({
+      sales: '#0284c7',
+      discount: '#d97706',
+      customers: '#059669',
+      items: '#7c3aed',
+      discountRate: '#e11d48'
+    }),
+    textMuted: '#475569',
+    textMain: '#0f172a',
+    primary: '#b45309',
+    bg: '#ffffff',
+    grid: 'rgba(15, 23, 42, 0.09)',
+    pointBorder: '#ffffff',
+    highlight: 'rgba(180, 83, 9, 0.08)'
+  });
+
+  /**
+   * A4印刷PNG合成用に、指定ピクセルサイズのオフスクリーンCanvasへライトテーマ・高精細スケールで
+   * メイン複合グラフを同期描画し、スナップショットCanvasを返す（画面上のチャート状態は一切変更しない）。
+   * @param {number} width 描画幅(px)
+   * @param {number} height 描画高さ(px)
+   * @param {object|null} primary 分析データ
+   * @param {object|null} compare 比較データ
+   * @param {Record<string, boolean>} visibility 表示状態マップ
+   * @returns {HTMLCanvasElement}
+   */
+  function renderMainForExport(width, height, primary, compare, visibility) {
+    const safeW = Math.max(300, Math.min(4096, Math.round(Number(width) || 2600)));
+    const safeH = Math.max(200, Math.min(4096, Math.round(Number(height) || 960)));
+    if (!primary && !compare) {
+      throw new Error('保存対象のデータがありません。');
+    }
+
+    const theme = PRINT_LIGHT_THEME;
+    const vis = visibility || { sales: true, salesCompare: true, customers: true, items: true, discountRate: true, discount: false };
+
+    let maxSales = 0;
+    let maxDiscount = 0;
+    let maxCustomers = 0;
+    let maxItems = 0;
+    let maxDiscountRate = 0;
+    let minHour = Infinity;
+    let maxHour = -Infinity;
+
+    const scanMax = (ds) => {
+      if (!ds || !Array.isArray(ds.slots)) return;
+      for (let i = 0; i < ds.slots.length; i++) {
+        const slot = ds.slots[i];
+        if (!slot) continue;
+        if (Number.isInteger(slot.hour)) {
+          if (slot.hour < minHour) minHour = slot.hour;
+          if (slot.hour > maxHour) maxHour = slot.hour;
+        }
+        if (slot.hasData) {
+          if (Fmt.isNum(slot.sales) && slot.sales > maxSales) maxSales = slot.sales;
+          if (Fmt.isNum(slot.discount) && slot.discount > maxDiscount) maxDiscount = slot.discount;
+          if (Fmt.isNum(slot.customers) && slot.customers > maxCustomers) maxCustomers = slot.customers;
+          if (Fmt.isNum(slot.items) && slot.items > maxItems) maxItems = slot.items;
+          if (Fmt.isNum(slot.discountRate) && slot.discountRate > maxDiscountRate) maxDiscountRate = slot.discountRate;
+        }
+      }
+    };
+    scanMax(primary);
+    scanMax(compare);
+
+    const targetHours = [];
+    if (Number.isFinite(minHour) && Number.isFinite(maxHour) && minHour <= maxHour) {
+      for (let h = minHour; h <= maxHour; h++) targetHours.push(h);
+    }
+
+    const localLimits = {
+      sales: computeTightMax(maxSales, 1000),
+      discount: computeTightMax(maxDiscount, 10),
+      customers: computeTightMax(maxCustomers, 1),
+      items: computeTightMax(maxItems, 1),
+      discountRate: computeTightMax(maxDiscountRate, 0.5)
+    };
+
+    const hasPrimary = Boolean(primary);
+    const hasCompare = Boolean(compare);
+    const hasBoth = hasPrimary && hasCompare;
+    const hasDiscountColumn = Boolean(
+      (primary && primary.hasDiscountColumn) || (compare && compare.hasDiscountColumn)
+    );
+
+    const scaleFactor = Math.max(1.2, Math.min(2.4, safeW / 1360));
+    const datasets = [];
+
+    const tuneForPrint = (ds, metricKey, series) => {
+      const def = METRICS[metricKey];
+      const isCmp = series === 'compare';
+      const color = theme.colors[metricKey];
+      if (def.type === 'bar') {
+        const isVis = !ds._customHidden;
+        const barAlpha = isCmp ? (hasBoth ? 0.25 : 0.42) : (metricKey === 'sales' ? 0.72 : 0.65);
+        const borderAlpha = isCmp ? 0.8 : 1;
+        ds.backgroundColor = isVis ? withAlpha(color, barAlpha) : 'transparent';
+        ds.borderColor = isVis ? withAlpha(color, borderAlpha) : 'transparent';
+        ds.borderWidth = isCmp
+          ? { top: Math.round(2.4 * (scaleFactor / 1.8)), left: Math.round(1.8 * (scaleFactor / 1.8)), right: Math.round(1.8 * (scaleFactor / 1.8)), bottom: 0 }
+          : Math.max(2, Math.round(2.2 * (scaleFactor / 1.8)));
+        ds.borderDash = isCmp ? [7, 5] : [];
+        ds.borderRadius = { topLeft: Math.round(4 * scaleFactor), topRight: Math.round(4 * scaleFactor) };
+      } else {
+        ds.borderWidth = isCmp ? (hasBoth ? 2.8 : 3.4) : 4.6;
+        ds.borderDash = isCmp ? [10, 8] : [];
+        ds.pointRadius = isCmp ? (hasBoth ? 4.4 : 5.4) : 6.8;
+        ds.pointBorderWidth = isCmp ? 2.0 : 3.0;
+      }
+      return ds;
+    };
+
+    METRIC_ORDER.forEach((key) => {
+      if (key === 'discount' && !hasDiscountColumn) return;
+      const isSales = (key === 'sales');
+      const mainVisible = isSales
+        ? (vis.sales !== false && vis.salesMain !== false)
+        : Boolean(vis[key]);
+      const compareVisible = isSales
+        ? (vis.salesCompare !== false)
+        : Boolean(vis[key]);
+
+      if (hasPrimary) {
+        datasets.push(tuneForPrint(buildDataset(key, primary, 'main', theme, mainVisible, hasBoth, targetHours), key, 'main'));
+      }
+      if (hasCompare) {
+        datasets.push(tuneForPrint(buildDataset(key, compare, 'compare', theme, compareVisible, hasBoth, targetHours), key, 'compare'));
+      }
+    });
+
+    const salesActive = (hasPrimary && vis.sales !== false && vis.salesMain !== false) ||
+      (hasCompare && vis.salesCompare !== false);
+    const discountActive = hasDiscountColumn && Boolean(vis.discount);
+    const isYenUnit = (!salesActive && discountActive);
+    const targetSalesMax = salesActive
+      ? localLimits.sales
+      : (discountActive ? localLimits.discount : localLimits.sales);
+
+    const tickSize = Math.round(11 * scaleFactor);
+    const xTickSize = Math.round(11.5 * scaleFactor);
+    const titleSize = Math.round(12 * scaleFactor);
+    const tickFont = { family: FONT_NUM, size: tickSize, weight: '600' };
+    const axisTitle = (text, color) => ({ display: true, text, color, font: { size: titleSize, weight: '700' } });
+    const axisColor = isYenUnit ? theme.colors.discount : theme.colors.sales;
+
+    const exportScales = {
+      x: {
+        grid: { display: false },
+        ticks: { color: theme.textMain, font: { family: FONT_NUM, size: xTickSize, weight: '700' } },
+        title: axisTitle('時間帯', theme.textMuted)
+      },
+      ySales: Object.assign({
+        type: 'linear',
+        position: 'left',
+        beginAtZero: true,
+        display: 'auto',
+        title: axisTitle(isYenUnit ? '値引金額 (円)' : '売上 / 値引 (千円)', axisColor),
+        ticks: {
+          color: axisColor,
+          font: tickFont,
+          callback: (val) => {
+            if (!Fmt.isNum(val)) return '';
+            return isYenUnit
+              ? Number(Math.round(val)).toLocaleString()
+              : Number(Math.round(val / 1000)).toLocaleString();
+          }
+        },
+        grid: { color: theme.grid, lineWidth: 1.4 }
+      }, targetSalesMax !== undefined && targetSalesMax !== null ? { max: targetSalesMax } : {}),
+      yCustomers: Object.assign({
+        type: 'linear',
+        position: 'right',
+        beginAtZero: true,
+        display: 'auto',
+        title: axisTitle('客数 (人)', theme.colors.customers),
+        ticks: { color: theme.colors.customers, font: tickFont, callback: (val) => Fmt.integer(val) },
+        grid: { drawOnChartArea: false }
+      }, localLimits.customers ? { max: localLimits.customers } : {}),
+      yItems: Object.assign({
+        type: 'linear',
+        position: 'right',
+        beginAtZero: true,
+        display: 'auto',
+        title: axisTitle('打数 (打数)', theme.colors.items),
+        ticks: { color: theme.colors.items, font: tickFont, callback: (val) => Fmt.integer(val) },
+        grid: { drawOnChartArea: false }
+      }, localLimits.items ? { max: localLimits.items } : {}),
+      yRate: Object.assign({
+        type: 'linear',
+        position: 'right',
+        beginAtZero: true,
+        display: 'auto',
+        title: axisTitle('値引率 (%)', theme.colors.discountRate),
+        ticks: { color: theme.colors.discountRate, font: tickFont, callback: (val) => Number(val).toFixed(1) + '%' },
+        grid: { drawOnChartArea: false }
+      }, localLimits.discountRate ? { max: localLimits.discountRate } : {})
+    };
+
+    const baseDS = primary || compare;
+    const labels = targetHours.length > 0
+      ? targetHours.map((h) => String(h).padStart(2, '0') + ':00')
+      : baseDS.slots.map((s) => s.label);
+
+    const offCanvas = document.createElement('canvas');
+    offCanvas.width = safeW;
+    offCanvas.height = safeH;
+
+    const snapshotCanvas = document.createElement('canvas');
+    snapshotCanvas.width = safeW;
+    snapshotCanvas.height = safeH;
+
+    let tempChart = null;
+    try {
+      tempChart = new global.Chart(offCanvas, {
+        type: 'bar',
+        data: { labels, datasets },
+        options: {
+          responsive: false,
+          maintainAspectRatio: false,
+          devicePixelRatio: 1,
+          animation: false,
+          events: [],
+          layout: { padding: { top: 14, bottom: 4, left: 6, right: 6 } },
+          plugins: {
+            legend: { display: false },
+            tooltip: { enabled: false }
+          },
+          scales: exportScales
+        }
+      });
+      tempChart.draw();
+      const snapCtx = snapshotCanvas.getContext('2d');
+      snapCtx.fillStyle = '#ffffff';
+      snapCtx.fillRect(0, 0, safeW, safeH);
+      snapCtx.drawImage(offCanvas, 0, 0);
+    } finally {
+      if (tempChart) {
+        try { tempChart.destroy(); } catch (e) {}
+      }
+    }
+
+    return snapshotCanvas;
+  }
+
   /**
    * テーマ背景とタイトルを付与した高解像度 PNG を保存する。
    * @param {string} fileName 無害化済みファイル名
@@ -1280,6 +1527,8 @@
     setMetricVisibility,
     highlightIndex,
     exportImage: exportChartImage,
+    renderMainForExport,
+    PRINT_LIGHT_THEME,
     destroyAll
   });
 })(window);

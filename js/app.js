@@ -120,7 +120,8 @@
     profiles: [HourlyStorage ? HourlyStorage.DEFAULT_PROFILE_NAME : 'デフォルト'],
     currentProfile: HourlyStorage ? HourlyStorage.DEFAULT_PROFILE_NAME : 'デフォルト',
     currentViewMode: 'single', // 'single' | 'kanban'
-    isResettingData: false
+    isResettingData: false,
+    isExportingPng: false
   };
 
   const dom = {};
@@ -3133,27 +3134,59 @@
       .slice(0, 40);
   }
 
-  function exportPng() {
+  async function exportPng() {
+    if (state.isExportingPng) return;
     const baseDS = state.primary || state.compare;
     if (!baseDS) return;
+    const Exporter = global.HourlyExporter;
+    if (!Exporter || typeof Exporter.exportA4ReportPages !== 'function') {
+      showStatus('PNG出力モジュールが読み込まれていません。', 'error');
+      return;
+    }
+
     const meta = baseDS.meta;
     const modeTag = state.aggMode === 'avg' ? '_平均' : '_合算';
     const prefixTag = (!state.primary && state.compare) ? '時間帯別売上_比較_' : '時間帯別売上_';
-    const name = (prefixTag + sanitizeFileNamePart(meta.isoDate || '日付不明') + '_' + sanitizeFileNamePart(meta.storeName) + modeTag)
-      .slice(0, MAX_EXPORT_NAME_LENGTH) + '.png';
-    let title = '時間帯別 売上・客数・打数・値引率 ｜ ';
-    if (state.primary) {
-      title += meta.dateLabel + ' ' + meta.storeName;
-      if (state.compare) title += '  vs  ' + state.compare.meta.dateLabel + ' ' + state.compare.meta.storeName;
-    } else {
-      title += '【比較】' + meta.dateLabel + ' ' + meta.storeName;
-    }
+    const baseFileName = (prefixTag + sanitizeFileNamePart(meta.isoDate || '日付不明') + '_' + sanitizeFileNamePart(meta.storeName) + modeTag)
+      .slice(0, MAX_EXPORT_NAME_LENGTH - 16);
+
+    const effView = getEffectiveTableView();
+    const tableCurrentDS = effView === 'compare' ? state.compare : state.primary;
+    const tableOtherDS = effView === 'compare' ? state.primary : state.compare;
+
+    state.isExportingPng = true;
+    if (dom['btn-export-png']) dom['btn-export-png'].disabled = true;
+
     try {
-      HourlyChart.exportImage(name, title);
-      showStatus('グラフをPNG画像として保存しました: ' + name, 'success');
+      const result = await Exporter.exportA4ReportPages({
+        baseFileName,
+        currentProfile: state.currentProfile,
+        aggMode: state.aggMode,
+        primary: state.primary,
+        compare: state.compare,
+        visibility: Object.assign({}, state.visibility),
+        timeBands: state.timeBands,
+        tableView: effView,
+        sort: Object.assign({}, state.sort),
+        cutoffContext: getCutoffCumContext(state.primary, state.compare),
+        tableColumns: activeColumns(),
+        sortedIndexes: sortedSlotIndexes(),
+        tableCutoffContext: tableCurrentDS && tableOtherDS
+          ? getCutoffCumContext(tableCurrentDS, tableOtherDS)
+          : { curSlot: null, cmpSlot: null }
+      });
+      showStatus(
+        'A4印刷用PNG 2枚を保存しました: ' + result.chartFileName + ' ／ ' + result.tableFileName,
+        'success'
+      );
     } catch (error) {
       console.error('[HourlySales] export failed', error);
       showStatus('PNG保存に失敗しました。', 'error');
+    } finally {
+      state.isExportingPng = false;
+      if (dom['btn-export-png']) {
+        dom['btn-export-png'].disabled = !(state.primary || state.compare);
+      }
     }
   }
 
