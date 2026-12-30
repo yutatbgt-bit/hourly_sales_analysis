@@ -99,22 +99,32 @@
   }
 
   /**
-   * 店舗名の動的表記ゆれ照合（ハードコード完全排除）
-   * 全角半角・空白・店番プレフィックス（002- 等）・「店」の有無を正規化して照合
+   * 店舗名の厳密表記ゆれ照合（部分一致による別店舗・追加項目との誤一致を完全排除）
+   * - 「全店」と「全店前日」、「002-王子店」と「王子店前日」、「055-豊中店」と「056-豊中緑丘店」等は厳格に分離(false)する
    */
   function matchStoreName(target, candidate) {
     if (!target || !candidate) return false;
-    const cleanPrefix = (s) => String(s).trim().replace(/[\s　]+/g, '').toLowerCase()
-      .replace(/^\d{2,4}[-_/・:：\s]?/, ''); // 店番（002-, 011_ 等）を除去
-    const t = String(target).trim().replace(/[\s　]+/g, '').toLowerCase();
-    const c = String(candidate).trim().replace(/[\s　]+/g, '').toLowerCase();
+    const normalizeRaw = (s) => toHalfWidth(String(s)).replace(/[\s　]+/g, '').toLowerCase();
+    const t = normalizeRaw(target);
+    const c = normalizeRaw(candidate);
+    if (!t || !c) return false;
     if (t === c) return true;
 
-    // 全店・全店舗・全社の汎用相互照合
+    // 全店・全店舗・全社の完全一致系のみ相互照合（「全店前日」等の派生項目とは絶対に一致させない）
     const isAllT = /^(?:全店|全店舗|全社|全店合計)$/i.test(t);
     const isAllC = /^(?:全店|全店舗|全社|全店合計)$/i.test(c);
-    if (isAllT && isAllC) return true;
+    if (isAllT || isAllC) {
+      return isAllT && isAllC;
+    }
 
+    // 双方が店番プレフィックスを持つ場合、店番が異なれば確実に別店舗
+    const codeMatchT = /^(\d{2,4})[-_/・:：](.+)$/.exec(t);
+    const codeMatchC = /^(\d{2,4})[-_/・:：](.+)$/.exec(c);
+    if (codeMatchT && codeMatchC && Number(codeMatchT[1]) !== Number(codeMatchC[1])) {
+      return false;
+    }
+
+    const cleanPrefix = (s) => s.replace(/^\d{2,4}[-_/・:：]?/, '');
     const tNorm = cleanPrefix(t);
     const cNorm = cleanPrefix(c);
     if (tNorm && tNorm === cNorm) return true;
@@ -122,9 +132,7 @@
     const tClean = tNorm.replace(/店$/, '');
     const cClean = cNorm.replace(/店$/, '');
     if (tClean && tClean === cClean) return true;
-    if (tClean.length >= 2 && cClean.length >= 2) {
-      if (tClean.includes(cClean) || cClean.includes(tClean)) return true;
-    }
+
     return false;
   }
 
@@ -347,12 +355,12 @@
   function parseStoreFromFileName(fileName) {
     if (!fileName || typeof fileName !== 'string') return null;
     const clean = fileName.slice(0, 255).replace(/\.[^.]+$/, ''); // 長さ制限 + 拡張子除去
-    // パターン0: 全店舗・全社・全店
-    if (/(?:全社|全店舗|全店合計|全店)/.test(clean)) {
+    // パターン0: 全店舗・全社・全店（「全店前日」等の派生語が連結している場合は潰さないよう境界を確認）
+    if (/(?:^|[\s　_\-()（）【】[\]0-9])(?:全社|全店舗|全店合計|全店)(?:$|[\s　_\-()（）【】[\]0-9])/.test(clean)) {
       return '全店舗';
     }
-    // パターン1: 3〜4桁店番 + 店舗名 (例: 002王子店, 002-王子店, 011_塚口, 012夙川)
-    const m1 = /(?:^|[^0-9])(\d{2,4})[-_/・:：\s]?([\u4E00-\u9FFF\u3040-\u309F\u30A0-\u30FF]{2,10}(?:店)?)/.exec(clean);
+    // パターン1: 2〜4桁店番 + 店舗名 (例: 002王子店, 002-王子店, 011_塚口, 012夙川) ※西暦(20xx)は除外
+    const m1 = /(?:^|[^0-9])(?!20\d{2})(\d{2,4})[-_/・:：\s]?([\u4E00-\u9FFF\u3040-\u309F\u30A0-\u30FF]{2,10}(?:店)?)/.exec(clean);
     if (m1) {
       const num = m1[1];
       const name = m1[2].endsWith('店') ? m1[2] : (m1[2] + '店');
@@ -1001,14 +1009,24 @@
       try {
         const ds = parseHourlySalesCsv(buffer, fileName, { sheetName: sName });
         if (ds && Array.isArray(ds.slots) && ds.slots.some((s) => s.hasData)) {
-          results.push(ds);
+          results.push({ ds, sheetName: sName });
         }
       } catch (err) {
         // 対象シートが売上テーブルでない場合はスキップ
       }
     }
 
-    return results.length > 0 ? results : [parseHourlySalesCsv(buffer, fileName)];
+    if (results.length > 1) {
+      const safeBase = sanitizeDisplayText(fileName, 90);
+      return results.map(({ ds, sheetName }) => {
+        if (ds && ds.meta) {
+          ds.meta.fileName = safeBase + ' [' + sanitizeDisplayText(sheetName, 25) + ']';
+        }
+        return ds;
+      });
+    }
+
+    return results.length === 1 ? [results[0].ds] : [parseHourlySalesCsv(buffer, fileName)];
   }
 
   /**
@@ -1026,20 +1044,21 @@
       return clean;
     }
 
-    // 0. 全店舗・全店・全社の相互解決
-    if (/^(?:全店舗|全店|全社|全店合計)$/i.test(clean.replace(/[\s　_-]/g, ''))) {
-      const allCand = candidates.find((c) => /^(?:全店|全店舗|全社)$/i.test((c || '').trim()));
-      if (allCand) return allCand;
-    }
-
-    // 1. 完全一致 (大文字小文字無視)
-    const exact = candidates.find((c) => c && c.toLowerCase() === clean.toLowerCase());
+    // 0. 完全一致 (大文字小文字無視) を最優先
+    const exact = candidates.find((c) => c && c.trim().toLowerCase() === clean.toLowerCase());
     if (exact) return exact;
 
-    // 2. matchStoreName による動的表記ゆれ一致
+    // 1. 全店舗・全店・全社の相互解決（「全店前日」等の派生項目には絶対にマッチさせない）
+    if (/^(?:全店舗|全店|全社|全店合計)$/i.test(clean.replace(/[\s　_-]/g, ''))) {
+      const allCand = candidates.find((c) => /^(?:全店|全店舗|全社|全店合計)$/i.test((c || '').trim()));
+      if (allCand) return allCand;
+      return null;
+    }
+
+    // 2. matchStoreName による厳密表記ゆれ一致（部分一致なし）
     for (const cand of candidates) {
       if (!cand) continue;
-      if (matchStoreName(clean, cand) || matchStoreName(cand, clean)) {
+      if (matchStoreName(clean, cand)) {
         return cand;
       }
     }

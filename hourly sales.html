@@ -128,7 +128,8 @@
           </button>
         </div>
 
-        <button type="button" id="btn-export-png" class="btn btn-accent" title="カード＋グラフ（A4横）と時間帯推移表（A4縦・全列）の2枚を印刷用白背景PNGとして保存します" disabled>
+        <button type="button" id="btn-export-png" class="btn btn-accent"
+          title="カード＋グラフ（A4横）と時間帯推移表（A4縦・全列）の2枚を印刷用白背景PNGとして保存します" disabled>
           グラフをPNG保存
         </button>
         <button type="button" id="btn-toggle-table" class="btn btn-secondary" aria-expanded="true"
@@ -136,8 +137,8 @@
           データ一覧を隠す ▲
         </button>
 
-        <button type="button" id="btn-reset-data" class="header-icon-btn btn-reset-data" title="全店舗の売上データを一括削除します（分析・比較・両方を選択可）"
-          aria-label="全店舗の売上データを一括削除">
+        <button type="button" id="btn-reset-data" class="header-icon-btn btn-reset-data"
+          title="全店舗の売上データを一括削除します（分析・比較・両方を選択可）" aria-label="全店舗の売上データを一括削除">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="3 6 5 6 21 6"></polyline>
@@ -522,21 +523,24 @@
         <p class="delete-dialog-message">一括削除するデータの対象を選択してください。</p>
         <div class="reset-options-group" role="radiogroup" aria-labelledby="reset-dialog-title">
           <label class="reset-option-card option-main is-selected" for="radio-reset-main">
-            <input type="radio" id="radio-reset-main" name="reset-target-option" value="main" class="reset-option-radio" checked>
+            <input type="radio" id="radio-reset-main" name="reset-target-option" value="main" class="reset-option-radio"
+              checked>
             <span class="reset-option-text">
               <span class="reset-option-title">分析データを一括削除</span>
               <span class="reset-option-desc">全店舗の分析データスロットをすべて消去します（比較データは保持）</span>
             </span>
           </label>
           <label class="reset-option-card option-compare" for="radio-reset-compare">
-            <input type="radio" id="radio-reset-compare" name="reset-target-option" value="compare" class="reset-option-radio">
+            <input type="radio" id="radio-reset-compare" name="reset-target-option" value="compare"
+              class="reset-option-radio">
             <span class="reset-option-text">
               <span class="reset-option-title">比較データを一括削除</span>
               <span class="reset-option-desc">全店舗の比較データスロットをすべて消去します（分析データは保持）</span>
             </span>
           </label>
           <label class="reset-option-card option-both" for="radio-reset-both">
-            <input type="radio" id="radio-reset-both" name="reset-target-option" value="both" class="reset-option-radio">
+            <input type="radio" id="radio-reset-both" name="reset-target-option" value="both"
+              class="reset-option-radio">
             <span class="reset-option-text">
               <span class="reset-option-title">分析データと比較データの両方を一括削除</span>
               <span class="reset-option-desc">全店舗の両スロットをすべて消去し、初期状態に戻します</span>
@@ -557,11 +561,11 @@
   <script src="vendor/chart.umd.min.js?v=20261103_v5"></script>
   <script src="vendor/xlsx.full.min.js?v=20261103_v5"></script>
   <script src="js/format.js?v=20261126_v1"></script>
-  <script src="js/storage.js?v=20261206_reset"></script>
-  <script src="js/parser.js?v=20261126_v1"></script>
+  <script src="js/storage.js?v=20261230_isolate"></script>
+  <script src="js/parser.js?v=20261230_isolate"></script>
   <script src="js/chart.js?v=20261227_a4"></script>
   <script src="js/export.js?v=20261227_a4"></script>
-  <script src="js/app.js?v=20261227_a4"></script>
+  <script src="js/app.js?v=20261230_isolate"></script>
 </body>
 
 </html>

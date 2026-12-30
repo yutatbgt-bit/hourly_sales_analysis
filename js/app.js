@@ -36,6 +36,16 @@
   });
   const STATUS_AUTO_HIDE_MS = 6000;
   const MAX_EXPORT_NAME_LENGTH = 100;
+  const FORBIDDEN_PROFILE_NAMES = new Set(['__proto__', 'constructor', 'prototype']);
+  const DEFAULT_VISIBILITY = Object.freeze({
+    sales: true,
+    salesCompare: true,
+    customers: true,
+    items: true,
+    discountRate: true,
+    discount: false
+  });
+  const DEFAULT_SORT = Object.freeze({ key: 'hour', direction: 'asc' });
 
   /** デフォルトの時間帯区分: 朝・昼・夜 の3区分 */
   const DEFAULT_TIME_BANDS = Object.freeze([
@@ -112,10 +122,11 @@
     compare: null,        // 集約済み比較データセット
     tableView: 'primary', // 'primary' | 'compare' (テーブルに表示する対象)
     timeBands: JSON.parse(JSON.stringify(DEFAULT_TIME_BANDS)),
-    visibility: { sales: true, salesCompare: true, customers: true, items: true, discountRate: true, discount: false },
-    sort: { key: 'hour', direction: 'asc' },
+    visibility: Object.assign({}, DEFAULT_VISIBILITY),
+    sort: Object.assign({}, DEFAULT_SORT),
     activeRowIndex: null,
     loadSequence: { main: 0, compare: 0 },
+    profileSwitchSeq: 0,
     statusTimerId: null,
     profiles: [HourlyStorage ? HourlyStorage.DEFAULT_PROFILE_NAME : 'デフォルト'],
     currentProfile: HourlyStorage ? HourlyStorage.DEFAULT_PROFILE_NAME : 'デフォルト',
@@ -411,82 +422,57 @@
   // IndexedDB 永続化 & 復元
   // ---------------------------------------------------------------------------
 
+  function syncVisibilityChipsUI() {
+    document.querySelectorAll('.metric-chip').forEach((chip) => {
+      const k = chip.dataset.metric;
+      const series = chip.dataset.series;
+      const visibilityKey = (k === 'sales' && series === 'compare') ? 'salesCompare' : k;
+      if (Object.hasOwn(state.visibility, visibilityKey)) {
+        chip.setAttribute('aria-pressed', String(state.visibility[visibilityKey]));
+      }
+    });
+  }
+
   async function persistCurrentState() {
     if (!HourlyStorage) return;
     const dataToSave = {
-      rawMainFiles: state.rawMainFiles,
-      rawCompareFiles: state.rawCompareFiles,
+      rawMainFiles: Array.isArray(state.rawMainFiles) ? [...state.rawMainFiles] : [],
+      rawCompareFiles: Array.isArray(state.rawCompareFiles) ? [...state.rawCompareFiles] : [],
       primary: state.primary,
       compare: state.compare,
       aggMode: state.aggMode,
-      timeBands: state.timeBands,
-      visibility: state.visibility,
-      sort: state.sort
+      timeBands: JSON.parse(JSON.stringify(state.timeBands)),
+      visibility: Object.assign({}, state.visibility),
+      sort: Object.assign({}, state.sort)
     };
     await HourlyStorage.saveState(dataToSave, state.currentProfile);
   }
 
   async function restorePersistedState(targetProfile) {
     if (!HourlyStorage) return;
+    // プロファイル切替時に進行中のファイル読込シーケンスを無効化し、プロファイル間の非同期データ混入を遮断
+    state.loadSequence.main++;
+    state.loadSequence.compare++;
+    const switchSeq = ++state.profileSwitchSeq;
+
     try {
       const profileToLoad = targetProfile || state.currentProfile;
       const saved = await HourlyStorage.loadState(profileToLoad);
-      if (!saved) {
-        // 他プロファイルまたは既存ファイルプールからこの店舗に合致するファイルを自動検索
-        let matchedMain = [];
-        let matchedCompare = [];
-        try {
-          const allProfiles = await HourlyStorage.loadAllProfilesState();
-          const candidateMain = [];
-          const candidateCompare = [];
-          if (Array.isArray(state.rawMainFiles)) candidateMain.push(...state.rawMainFiles);
-          if (Array.isArray(state.rawCompareFiles)) candidateCompare.push(...state.rawCompareFiles);
-          if (Array.isArray(allProfiles)) {
-            allProfiles.forEach((item) => {
-              if (item && item.state) {
-                if (Array.isArray(item.state.rawMainFiles)) candidateMain.push(...item.state.rawMainFiles);
-                if (Array.isArray(item.state.rawCompareFiles)) candidateCompare.push(...item.state.rawCompareFiles);
-              }
-            });
-          }
-          const isMatch = (f) => {
-            if (!f || !f.meta) return false;
-            const sName = f.meta.storeName || '';
-            const fName = f.meta.fileName || '';
-            return Parser ? (Parser.matchStoreName(sName, profileToLoad) || Parser.matchStoreName(fName, profileToLoad)) : (sName === profileToLoad);
-          };
-          const dedupe = (list) => {
-            const seen = new Set();
-            return list.filter((f) => {
-              const k = f.meta?.fileName || JSON.stringify(f.meta);
-              if (seen.has(k)) return false;
-              seen.add(k);
-              return true;
-            });
-          };
-          matchedMain = dedupe(candidateMain.filter(isMatch));
-          matchedCompare = dedupe(candidateCompare.filter(isMatch));
-        } catch (scanErr) {
-          console.warn('[restorePersistedState] scan pool error:', scanErr);
-        }
+      if (switchSeq !== state.profileSwitchSeq) return;
 
-        if (matchedMain.length > 0 || matchedCompare.length > 0) {
-          state.rawMainFiles = matchedMain;
-          state.rawCompareFiles = matchedCompare;
-          state.aggMode = 'sum';
-          recomputeAggregates();
-          updateDashboard();
-          await persistCurrentState();
-          return;
-        }
-
+      // 各店舗プロファイル・追加項目は完全に分離する（他プロファイルからのデータ検索・自動コピーは一切行わない）
+      if (!saved || typeof saved !== 'object') {
         state.rawMainFiles = [];
         state.rawCompareFiles = [];
         state.primary = null;
         state.compare = null;
         state.aggMode = 'sum';
+        state.tableView = 'primary';
+        state.sort = Object.assign({}, DEFAULT_SORT);
+        state.visibility = Object.assign({}, DEFAULT_VISIBILITY);
         state.activeRowIndex = null;
         state.timeBands = JSON.parse(JSON.stringify(DEFAULT_TIME_BANDS));
+        syncVisibilityChipsUI();
         updateFilePill('main', null);
         updateFilePill('compare', null);
         updateAggModeButtons();
@@ -494,9 +480,13 @@
         updateDashboard();
         return;
       }
-      state.rawMainFiles = (Array.isArray(saved.rawMainFiles) && saved.rawMainFiles.length > 0) ? saved.rawMainFiles : [];
-      state.rawCompareFiles = (Array.isArray(saved.rawCompareFiles) && saved.rawCompareFiles.length > 0) ? saved.rawCompareFiles : [];
+
+      state.rawMainFiles = (Array.isArray(saved.rawMainFiles) && saved.rawMainFiles.length > 0) ? [...saved.rawMainFiles] : [];
+      state.rawCompareFiles = (Array.isArray(saved.rawCompareFiles) && saved.rawCompareFiles.length > 0) ? [...saved.rawCompareFiles] : [];
       state.aggMode = (saved.aggMode === 'sum' || saved.aggMode === 'avg') ? saved.aggMode : 'sum';
+      state.tableView = 'primary';
+      state.activeRowIndex = null;
+
       if (Array.isArray(saved.timeBands) && saved.timeBands.length > 0) {
         state.timeBands = saved.timeBands.slice(0, 12).map((b, idx) => {
           const rawFrom = Number.isInteger(b && b.from) ? Math.max(0, Math.min(24, b.from)) : 8;
@@ -513,27 +503,25 @@
       } else {
         state.timeBands = JSON.parse(JSON.stringify(DEFAULT_TIME_BANDS));
       }
+
+      state.visibility = Object.assign({}, DEFAULT_VISIBILITY);
       if (saved.visibility && typeof saved.visibility === 'object') {
         const allowedVisKeys = ['sales', 'salesCompare', 'customers', 'items', 'discountRate', 'discount'];
         allowedVisKeys.forEach((vk) => {
-          if (Object.prototype.hasOwnProperty.call(saved.visibility, vk)) {
+          if (Object.hasOwn(saved.visibility, vk)) {
             state.visibility[vk] = Boolean(saved.visibility[vk]);
           }
         });
-        document.querySelectorAll('.metric-chip').forEach((chip) => {
-          const k = chip.dataset.metric;
-          const series = chip.dataset.series;
-          const visibilityKey = (k === 'sales' && series === 'compare') ? 'salesCompare' : k;
-          if (Object.prototype.hasOwnProperty.call(state.visibility, visibilityKey)) {
-            chip.setAttribute('aria-pressed', String(state.visibility[visibilityKey]));
-          }
-        });
       }
+      syncVisibilityChipsUI();
+
       if (saved.sort && typeof saved.sort.key === 'string' && saved.sort.key.length <= 30) {
         state.sort = {
           key: saved.sort.key,
           direction: saved.sort.direction === 'desc' ? 'desc' : 'asc'
         };
+      } else {
+        state.sort = Object.assign({}, DEFAULT_SORT);
       }
 
       updateAggModeButtons();
@@ -668,6 +656,7 @@
 
     const totalCount = validFiles.length;
     const sequence = ++state.loadSequence[slot];
+    const targetProfile = state.currentProfile;
     const isLargeBatch = totalCount >= 8;
 
     showStatus(totalCount + '件のファイルを読み込み解析中...', 'info', 0);
@@ -677,7 +666,7 @@
     const BATCH_YIELD_INTERVAL = 3; // 3ファイルごとにメインスレッドを開放しGC機会を提供
 
     for (let i = 0; i < totalCount; i++) {
-      if (sequence !== state.loadSequence[slot]) return;
+      if (sequence !== state.loadSequence[slot] || state.currentProfile !== targetProfile) return;
 
       const file = validFiles[i];
 
@@ -714,13 +703,15 @@
       }
     }
 
-    if (sequence !== state.loadSequence[slot]) return;
+    if (sequence !== state.loadSequence[slot] || state.currentProfile !== targetProfile) return;
 
     if (parsedSets.length === 0) {
       showStatus('読み込み失敗: ' + errors.join(' ／ '), 'error', 0);
       return;
     }
 
+    // 現在選択されている店舗プロファイル（または追加項目）にのみデータを格納する。
+    // 他プロファイルへの自動振り分け・マージ保存は行わず、各店舗・項目のデータを厳格に分離する。
     const existingList = slot === 'main' ? state.rawMainFiles : state.rawCompareFiles;
     let addedCount = 0;
     let updatedCount = 0;
@@ -737,48 +728,6 @@
         addedCount++;
       }
     });
-
-    // 店舗固有ファイルが検出された場合、該当店舗のプロファイルへ自動保存＆プロファイル登録
-    try {
-      const storeGroup = new Map();
-      parsedSets.forEach((ds) => {
-        if (!ds || !ds.meta) return;
-        const sName = ds.meta.storeName || '';
-        if (sName && sName !== '店舗名不明' && sName !== '全店' && (!Parser || !Parser.isGenericOrSystemSheet(sName))) {
-          if (!storeGroup.has(sName)) storeGroup.set(sName, []);
-          storeGroup.get(sName).push(ds);
-        }
-      });
-
-      // ユーザーの店舗選択・プロファイルリストを勝手に増殖させず、既存プロファイルに名寄せして保存
-      for (const [targetStore, storeFiles] of storeGroup.entries()) {
-        const resolvedStore = Parser && typeof Parser.resolveStoreName === 'function'
-          ? Parser.resolveStoreName(targetStore, state.profiles)
-          : null;
-
-        if (resolvedStore && HourlyStorage) {
-          const prevSaved = await HourlyStorage.loadState(resolvedStore) || {};
-          const prevFiles = (slot === 'main') ? (prevSaved.rawMainFiles || []) : (prevSaved.rawCompareFiles || []);
-          const merged = [...prevFiles];
-          storeFiles.forEach((newF) => {
-            const idx = merged.findIndex((m) => m.meta && m.meta.fileName === newF.meta.fileName);
-            if (idx >= 0) merged[idx] = newF;
-            else merged.push(newF);
-          });
-          const toSave = {
-            rawMainFiles: (slot === 'main') ? merged : (prevSaved.rawMainFiles || []),
-            rawCompareFiles: (slot === 'compare') ? merged : (prevSaved.rawCompareFiles || []),
-            aggMode: prevSaved.aggMode || state.aggMode,
-            timeBands: prevSaved.timeBands || state.timeBands,
-            visibility: prevSaved.visibility || state.visibility,
-            sort: prevSaved.sort || state.sort
-          };
-          await HourlyStorage.saveState(toSave, resolvedStore);
-        }
-      }
-    } catch (dispatchErr) {
-      console.warn('[handleFiles] auto dispatch to profiles failed:', dispatchErr);
-    }
 
     recomputeAggregates();
     updateDashboard();
@@ -853,7 +802,11 @@
 
     recomputeAggregates();
     updateDashboard();
-    persistCurrentState();
+    persistCurrentState().then(() => {
+      if (state.currentViewMode === 'kanban') {
+        renderKanbanView();
+      }
+    });
     showStatus((isMain ? '分析データ' : '比較データ') + 'をクリアしました。', 'info');
   }
 
@@ -1050,7 +1003,11 @@
 
     recomputeAggregates();
     updateDashboard();
-    persistCurrentState();
+    persistCurrentState().then(() => {
+      if (state.currentViewMode === 'kanban') {
+        renderKanbanView();
+      }
+    });
 
     if (rawFiles.length === 0) {
       closeFileManager();
@@ -1087,7 +1044,11 @@
 
     recomputeAggregates();
     updateDashboard();
-    persistCurrentState();
+    persistCurrentState().then(() => {
+      if (state.currentViewMode === 'kanban') {
+        renderKanbanView();
+      }
+    });
 
     const deletedCount = checkedBoxes.length;
     if (remaining.length === 0) {
@@ -1117,13 +1078,23 @@
 
   let profileDialogMode = 'add'; // 'add' | 'rename'
 
+  function isValidProfileName(name) {
+    if (!name || typeof name !== 'string') return false;
+    const trimmed = name.trim();
+    if (!trimmed || trimmed.length > 30) return false;
+    if (FORBIDDEN_PROFILE_NAMES.has(trimmed.toLowerCase())) return false;
+    // eslint-disable-next-line no-control-regex
+    if (/[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2066-\u2069<>"'&]/.test(trimmed)) return false;
+    return true;
+  }
+
   function getHashProfile() {
     const hash = global.location.hash || '';
     const match = hash.match(/(?:^|[#&])store=([^&]+)/);
     if (match && match[1]) {
       try {
         const decoded = decodeURIComponent(match[1]).trim();
-        if (decoded && decoded.length <= 30 && !/[\u0000-\u001F\u007F<>"'&]/.test(decoded)) {
+        if (isValidProfileName(decoded)) {
           return decoded;
         }
       } catch (e) {
@@ -1145,17 +1116,9 @@
     if (!HourlyStorage) return;
     try {
       const profiles = await HourlyStorage.getProfiles();
-      let list = Array.isArray(profiles) && profiles.length > 0 ? profiles : [HourlyStorage.DEFAULT_PROFILE_NAME];
+      const list = Array.isArray(profiles) && profiles.length > 0 ? profiles : [HourlyStorage.DEFAULT_PROFILE_NAME];
 
-      // ユーザーの手動追加の手間を省くためのシード店舗統合（ハードコードではなく追加の意味で永続化）:
-      // 保存済み店舗が1店舗のみ、または店番付き店舗（^\d{3}-）が未反映の場合は、INITIAL_SEED_STORESの24店舗を自動追加・保存
-      const hasStoreCode = list.some((p) => /^\d{3}-/.test(p));
-      if (HourlyStorage.INITIAL_SEED_STORES && (list.length <= 1 || !hasStoreCode)) {
-        list = Array.from(HourlyStorage.INITIAL_SEED_STORES);
-        await HourlyStorage.saveProfiles(list);
-      }
-
-      state.profiles = list;
+      state.profiles = deduplicateExactProfiles(list);
 
       const hashStore = getHashProfile();
       if (hashStore) {
@@ -1175,19 +1138,17 @@
     }
   }
 
-  function cleanDuplicateProfiles(list) {
+  /**
+   * 完全一致の重複・不正プロファイル名のみを除去する。
+   * 「全店」と「全店前日」、「002-王子店」と「王子店前日」等のユーザー追加項目はすべて独立プロファイルとして保持する。
+   */
+  function deduplicateExactProfiles(list) {
     if (!Array.isArray(list)) return [];
-    const withCode = list.filter((p) => /^\d{2,4}-/.test(p));
-    if (withCode.length === 0) return list;
     const cleaned = [];
     const seen = new Set();
     list.forEach((p) => {
-      const trimmed = (p || '').trim();
-      if (!trimmed) return;
-      if (trimmed !== '全店' && !/^\d{2,4}-/.test(trimmed)) {
-        const isDup = withCode.some((c) => Parser && typeof Parser.matchStoreName === 'function' ? Parser.matchStoreName(trimmed, c) : c.includes(trimmed));
-        if (isDup) return;
-      }
+      const trimmed = (typeof p === 'string' ? p : '').trim();
+      if (!isValidProfileName(trimmed)) return;
       if (!seen.has(trimmed)) {
         seen.add(trimmed);
         cleaned.push(trimmed);
@@ -1200,9 +1161,8 @@
     const select = dom['select-store-profile'];
     if (!select) return;
 
-    // 重複店舗（例: 012-夙川店 が存在するのに勝手に追加された 夙川店）を自動整理
-    const cleaned = cleanDuplicateProfiles(state.profiles);
-    if (cleaned.length !== state.profiles.length) {
+    const cleaned = deduplicateExactProfiles(state.profiles);
+    if (cleaned.length > 0 && cleaned.length !== state.profiles.length) {
       state.profiles = cleaned;
       if (HourlyStorage) HourlyStorage.saveProfiles(state.profiles).catch(() => { });
     }
@@ -1346,8 +1306,8 @@
       showProfileError('店舗名は30文字以内で入力してください。');
       return;
     }
-    if (/[\u0000-\u001F\u007F<>"'&]/.test(rawName)) {
-      showProfileError('店舗名に使用できない文字が含まれています。');
+    if (!isValidProfileName(rawName)) {
+      showProfileError('店舗名に使用できない文字または予約語が含まれています。');
       return;
     }
 
@@ -1365,6 +1325,9 @@
       closeProfileDialog();
       await restorePersistedState();
       renderBandSettingsList();
+      if (state.currentViewMode === 'kanban') {
+        await renderKanbanView();
+      }
       showStatus('店舗プロファイル「' + rawName + '」を追加しました。', 'success');
     } else {
       const oldName = state.currentProfile;
@@ -1395,6 +1358,9 @@
       setHashProfile(state.currentProfile);
       renderProfileSelect();
       closeProfileDialog();
+      if (state.currentViewMode === 'kanban') {
+        await renderKanbanView();
+      }
       showStatus('店舗プロファイル名を「' + rawName + '」に変更しました。', 'success');
     }
   }
@@ -1698,18 +1664,17 @@
   }
 
   /**
-   * 指定した店舗プロファイルの個別店舗ビューへ切り替え（動的リンク・ハードコード完全排除）
-   * @param {string} targetStoreName - 移動先店舗名
+   * 指定した店舗プロファイルの個別店舗ビューへ切り替え（プロファイル完全一致・他店舗誤遷移防止）
+   * @param {string} targetStoreName - 移動先店舗プロファイル名
    */
   async function selectStoreAndSwitchToSingleView(targetStoreName) {
     if (!targetStoreName || typeof targetStoreName !== 'string') return;
     const cleanName = targetStoreName.trim();
-    if (!cleanName) return;
+    if (!isValidProfileName(cleanName)) return;
 
-    // 既存店舗プロファイルへの名寄せを優先
-    const resolvedName = (Parser && typeof Parser.resolveStoreName === 'function')
-      ? (Parser.resolveStoreName(cleanName, state.profiles) || cleanName)
-      : cleanName;
+    // 曖昧名寄せによる別プロファイル（例: 「全店前日」→「全店」）への誤遷移を防ぐため、プロファイル名をそのまま使用する
+    const exactMatch = state.profiles.find((p) => p === cleanName);
+    const resolvedName = exactMatch || cleanName;
 
     if (!state.profiles.includes(resolvedName)) {
       state.profiles.push(resolvedName);
@@ -1733,7 +1698,7 @@
     // 個別店舗ビューへ切り替え
     await switchViewMode('single');
 
-    showStatus('店舗「' + cleanName + '」の個別店舗ビューを表示しました。', 'info');
+    showStatus('店舗「' + resolvedName + '」の個別店舗ビューを表示しました。', 'info');
   }
 
   /**
@@ -1762,18 +1727,19 @@
       badgeEl.classList.add('hidden');
     }
 
-    const persistedMap = Object.create(null);
-    let hasPersistedData = false;
+    const persistedMap = new Map();
     if (HourlyStorage) {
       try {
         const allPersisted = await HourlyStorage.loadAllProfilesState();
         if (Array.isArray(allPersisted)) {
           allPersisted.forEach((item) => {
-            if (item && item.state) {
+            if (item && typeof item.profileName === 'string' && item.state) {
+              const pKey = item.profileName.trim();
+              if (!pKey) return;
               let prim = item.state.primary;
               let comp = item.state.compare;
 
-              // primary/compare が未保存の場合は rawMainFiles/rawCompareFiles から集約復元
+              // primary/compare が未保存の場合はそのプロファイル自身の rawMainFiles/rawCompareFiles から集約復元
               if (!prim && Array.isArray(item.state.rawMainFiles) && item.state.rawMainFiles.length > 0 && Parser && typeof Parser.aggregate === 'function') {
                 try {
                   prim = Parser.aggregate(item.state.rawMainFiles, item.state.aggMode || 'sum');
@@ -1794,13 +1760,10 @@
                 (comp && Array.isArray(comp.slots) && comp.slots.length > 0)
               );
               if (hasData) {
-                hasPersistedData = true;
-                persistedMap[item.profileName] = {
+                persistedMap.set(pKey, {
                   primary: prim,
-                  compare: comp,
-                  rawMainFiles: item.state.rawMainFiles,
-                  rawCompareFiles: item.state.rawCompareFiles
-                };
+                  compare: comp
+                });
               }
             }
           });
@@ -1815,15 +1778,16 @@
       (state.compare && Array.isArray(state.compare.slots))
     );
     if (currentHasData) {
-      persistedMap[state.currentProfile] = {
+      persistedMap.set(state.currentProfile, {
         primary: state.primary,
-        compare: state.compare,
-        rawMainFiles: state.rawMainFiles,
-        rawCompareFiles: state.rawCompareFiles
-      };
+        compare: state.compare
+      });
+    } else {
+      // 現在選択中のプロファイルで全ファイルを削除済みの場合はマップ側も確実にクリア同期
+      persistedMap.delete(state.currentProfile);
     }
 
-    const hasAnyData = hasPersistedData || currentHasData;
+    const hasAnyData = persistedMap.size > 0;
 
     if (!hasAnyData) {
       if (badgeEl) {
@@ -1854,7 +1818,7 @@
     function addStore(name) {
       if (!name || typeof name !== 'string') return;
       const trimmed = name.trim();
-      if (!trimmed || trimmed === '空店舗') return;
+      if (!trimmed || trimmed === '空店舗' || FORBIDDEN_PROFILE_NAMES.has(trimmed.toLowerCase())) return;
       if (!seenStores.has(trimmed)) {
         seenStores.add(trimmed);
         storeNames.push(trimmed);
@@ -1864,137 +1828,23 @@
     if (Array.isArray(state.profiles)) {
       state.profiles.forEach((p) => addStore(p));
     }
-    Object.keys(persistedMap).forEach((k) => addStore(k));
+    for (const k of persistedMap.keys()) {
+      addStore(k);
+    }
 
     if (storeNames.length === 0) {
       addStore(HourlyStorage ? HourlyStorage.DEFAULT_PROFILE_NAME : 'デフォルト');
     }
 
-    // 全プロファイルおよびメモリ上に存在する全ファイルプールを統合
-    const allMainFilesPool = [];
-    const allCompareFilesPool = [];
-    if (Array.isArray(state.rawMainFiles)) allMainFilesPool.push(...state.rawMainFiles);
-    if (Array.isArray(state.rawCompareFiles)) allCompareFilesPool.push(...state.rawCompareFiles);
-    Object.values(persistedMap).forEach((p) => {
-      if (Array.isArray(p.rawMainFiles)) allMainFilesPool.push(...p.rawMainFiles);
-      if (Array.isArray(p.rawCompareFiles)) allCompareFilesPool.push(...p.rawCompareFiles);
-    });
-
     let storesWithDataCount = 0;
 
     storeNames.forEach((storeName) => {
-      let primaryData = null;
-      let compareData = null;
+      // 各店舗プロファイル・追加項目は自身の保存データのみを厳密に参照する（他プロファイルからのデータ混入・合算を完全遮断）
+      const saved = persistedMap.get(storeName);
+      const primaryData = (saved && saved.primary && Array.isArray(saved.primary.slots)) ? saved.primary : null;
+      const compareData = (saved && saved.compare && Array.isArray(saved.compare.slots)) ? saved.compare : null;
 
-      // 1. 店舗固有プロファイルに保存されたデータ（persistedMap[storeName]）を最優先で照合
-      let saved = persistedMap[storeName];
-      if (!saved && Parser && typeof Parser.matchStoreName === 'function' && storeName !== '全店') {
-        for (const k in persistedMap) {
-          if (k !== '全店' && Parser.matchStoreName(k, storeName)) {
-            saved = persistedMap[k];
-            break;
-          }
-        }
-      }
-
-      if (saved) {
-        if (saved.primary && Array.isArray(saved.primary.slots)) {
-          primaryData = saved.primary;
-        }
-        if (saved.compare && Array.isArray(saved.compare.slots)) {
-          compareData = saved.compare;
-        }
-      }
-
-      // 2. 各ファイルプールからこの storeName に合致するファイルを厳密抽出
-      const filterForStore = (files) => {
-        if (!Array.isArray(files) || files.length === 0) return [];
-        return files.filter((f) => {
-          if (!f || !f.meta) return false;
-          const sName = f.meta.storeName || '';
-          const fName = f.meta.fileName || '';
-          if (storeName === '全店') {
-            return sName === '全店' || sName === '全店舗' || sName.includes('全社') || fName.includes('全店') || fName.includes('全店舗') || fName.includes('全社');
-          }
-          if (Parser && typeof Parser.matchStoreName === 'function') {
-            return Parser.matchStoreName(sName, storeName) || Parser.matchStoreName(fName, storeName);
-          }
-          return sName === storeName || fName.includes(storeName);
-        });
-      };
-
-      const dedupe = (files) => {
-        const seen = new Set();
-        return files.filter((f) => {
-          const k = (f.meta && f.meta.fileName) ? (f.meta.fileName + (f.meta.storeName || '')) : JSON.stringify(f.meta || f.slots);
-          if (seen.has(k)) return false;
-          seen.add(k);
-          return true;
-        });
-      };
-
-      if (!primaryData) {
-        const storeMainFiles = dedupe(filterForStore(allMainFilesPool));
-        if (storeMainFiles.length > 0 && Parser && typeof Parser.aggregate === 'function') {
-          try {
-            primaryData = Parser.aggregate(storeMainFiles, state.aggMode || 'sum');
-          } catch (e) {
-            primaryData = null;
-          }
-        }
-      }
-
-      if (!compareData) {
-        const storeCompareFiles = dedupe(filterForStore(allCompareFilesPool));
-        if (storeCompareFiles.length > 0 && Parser && typeof Parser.aggregate === 'function') {
-          try {
-            compareData = Parser.aggregate(storeCompareFiles, state.aggMode || 'sum');
-          } catch (e) {
-            compareData = null;
-          }
-        }
-      }
-
-      // 3. 全店カードへの合算補完（複数店舗データが存在する場合のみ集約描画）
-      if (storeName === '全店') {
-        const distinctStores = new Set(allMainFilesPool.map((f) => f.meta?.storeName).filter((s) => s && s !== '店舗名不明' && s !== '全店' && s !== '全店舗'));
-        if (!primaryData && distinctStores.size > 1 && Parser && typeof Parser.aggregate === 'function') {
-          try {
-            primaryData = Parser.aggregate(dedupe(allMainFilesPool), state.aggMode || 'sum');
-          } catch (e) { }
-        }
-        const distinctCompareStores = new Set(allCompareFilesPool.map((f) => f.meta?.storeName).filter((s) => s && s !== '店舗名不明' && s !== '全店' && s !== '全店舗'));
-        if (!compareData && distinctCompareStores.size > 1 && Parser && typeof Parser.aggregate === 'function') {
-          try {
-            compareData = Parser.aggregate(dedupe(allCompareFilesPool), state.aggMode || 'sum');
-          } catch (e) { }
-        }
-      }
-
-      // 4. 現在メモリ上の選択中プロファイル（state.primary）の適用
-      // ※ storeName が現在プロファイルと真に一致する場合のみ限定採用（他店舗カードへの漏洩は完全禁止）
-      const isCurrentStore = (storeName === state.currentProfile) ||
-        (storeName !== '全店' && state.currentProfile !== '全店' && Parser && typeof Parser.matchStoreName === 'function' && Parser.matchStoreName(storeName, state.currentProfile));
-
-      if (isCurrentStore) {
-        if (!primaryData && state.primary) {
-          const pStore = state.primary.meta ? state.primary.meta.storeName : '';
-          if (!pStore || pStore === '店舗名不明' || Parser.matchStoreName(pStore, storeName)) {
-            primaryData = state.primary;
-          }
-        }
-        if (!compareData && state.compare) {
-          const cStart = state.compare.meta ? state.compare.meta.storeName : '';
-          if (!cStart || cStart === '店舗名不明' || Parser.matchStoreName(cStart, storeName)) {
-            compareData = state.compare;
-          }
-        }
-      }
-
-      const hasStoreData = Boolean(
-        (primaryData && Array.isArray(primaryData.slots)) ||
-        (compareData && Array.isArray(compareData.slots))
-      );
+      const hasStoreData = Boolean(primaryData || compareData);
 
       if (!hasStoreData) return;
 
@@ -3147,7 +2997,8 @@
     const meta = baseDS.meta;
     const modeTag = state.aggMode === 'avg' ? '_平均' : '_合算';
     const prefixTag = (!state.primary && state.compare) ? '時間帯別売上_比較_' : '時間帯別売上_';
-    const baseFileName = (prefixTag + sanitizeFileNamePart(meta.isoDate || '日付不明') + '_' + sanitizeFileNamePart(meta.storeName) + modeTag)
+    const exportStoreLabel = state.currentProfile || meta.storeName;
+    const baseFileName = (prefixTag + sanitizeFileNamePart(meta.isoDate || '日付不明') + '_' + sanitizeFileNamePart(exportStoreLabel) + modeTag)
       .slice(0, MAX_EXPORT_NAME_LENGTH - 16);
 
     const effView = getEffectiveTableView();

@@ -16,6 +16,11 @@
   const LEGACY_STATE_KEY = 'dashboard_state';
   const PROFILES_META_KEY = '__store_profiles_meta__';
   const DEFAULT_PROFILE_NAME = '全店';
+  const FORBIDDEN_PROFILE_NAMES = new Set(['__proto__', 'constructor', 'prototype']);
+
+  function isForbiddenProfileName(name) {
+    return FORBIDDEN_PROFILE_NAMES.has(String(name || '').trim().toLowerCase());
+  }
 
   // 既定の店舗リスト（初回利用時または手動追加の手間を省くための初期シード店舗）
   // ※ 固定化（ハードコード）ではなく、ストレージに初期データとして追加・永続化されます。
@@ -66,39 +71,24 @@
   }
 
   function getProfileKey(profileName) {
-    const clean = (typeof profileName === 'string' && profileName.trim()) ? profileName.trim() : DEFAULT_PROFILE_NAME;
+    if (typeof profileName !== 'string') return null;
+    const clean = profileName.trim();
+    if (!clean || isForbiddenProfileName(clean)) return null;
     return 'dashboard_state::' + clean;
   }
 
   async function getProfiles() {
     try {
       const db = await openDatabase();
-      return new Promise((resolve, reject) => {
+      return new Promise((resolve) => {
         const tx = db.transaction(STORE_NAME, 'readonly');
         const store = tx.objectStore(STORE_NAME);
         const req = store.get(PROFILES_META_KEY);
         req.onsuccess = () => {
           const list = req.result;
-          let loaded = [];
-          if (Array.isArray(list) && list.length > 0) {
-            loaded = list.filter((p) => {
-              if (!p || typeof p !== 'string') return false;
-              const t = p.trim();
-              if (t.length === 0) return false;
-              if (/^(?:sheet\s*\d*|シート\s*\d*|page\s*\d*|table\s*\d*|ワークシート\d*|空店舗)$/i.test(t)) {
-                return false;
-              }
-              return true;
-            });
-          }
-
-          // 24店舗の自動シード登録（手動追加の手間を省く「初期追加」の動作）:
-          // ストレージが空、または店番付き店舗（^\d{3}-）が未登録の場合は、
-          // 最新の店番付き24店舗をシードデータとしてストレージに自動追加・保存して返す
-          const hasStoreCode = loaded.some((p) => /^\d{3}-/.test(p));
-          if (loaded.length <= 1 || !hasStoreCode) {
+          // 初回起動時（PROFILES_META_KEY が未作成）のみ初期シード店舗を登録
+          if (!Array.isArray(list)) {
             const initialList = Array.from(INITIAL_SEED_STORES);
-            // 非同期でストレージへ自動追加保存（ハードコードではなく追加の意味で永続化）
             saveProfiles(initialList).catch((err) => {
               console.warn('[HourlyStorage] Seed profiles save failed:', err);
             });
@@ -106,29 +96,31 @@
             return;
           }
 
-          // 重複プロファイル（例: 012-夙川店 が存在するのに 夙川店 が勝手に追加されたケース）の自動クリーンアップ
-          const withCode = loaded.filter((p) => /^\d{2,4}-/.test(p));
-          if (withCode.length > 0) {
-            const Parser = global.HourlyParser;
-            const cleanedList = [];
-            const seen = new Set();
-            loaded.forEach((p) => {
-              const trimmed = p.trim();
-              if (!trimmed) return;
-              if (trimmed !== '全店' && !/^\d{2,4}-/.test(trimmed)) {
-                // 店番付きプロファイルの中に合致するものがあれば重複とみなして除去
-                const dup = withCode.some((c) => Parser && typeof Parser.matchStoreName === 'function' ? Parser.matchStoreName(trimmed, c) : c.includes(trimmed));
-                if (dup) return;
-              }
-              if (!seen.has(trimmed)) {
-                seen.add(trimmed);
-                cleanedList.push(trimmed);
-              }
-            });
-            if (cleanedList.length !== loaded.length) {
-              loaded = cleanedList;
-              saveProfiles(loaded).catch(() => {});
+          // ユーザーが追加した店舗・項目（「全店前日」「王子店前日」等）を勝手に削除・統合せず完全保持する
+          const seen = new Set();
+          const loaded = [];
+          list.forEach((p) => {
+            if (!p || typeof p !== 'string') return;
+            const t = p.trim();
+            if (t.length === 0 || isForbiddenProfileName(t)) return;
+            if (/^(?:sheet\s*\d*|シート\s*\d*|page\s*\d*|table\s*\d*|ワークシート\d*|空店舗)$/i.test(t)) {
+              return;
             }
+            if (!seen.has(t)) {
+              seen.add(t);
+              loaded.push(t);
+            }
+          });
+
+          if (loaded.length === 0) {
+            const fallbackList = [DEFAULT_PROFILE_NAME];
+            saveProfiles(fallbackList).catch(() => {});
+            resolve(fallbackList);
+            return;
+          }
+
+          if (loaded.length !== list.length) {
+            saveProfiles(loaded).catch(() => {});
           }
 
           resolve(loaded);
@@ -144,14 +136,19 @@
 
   async function saveProfiles(profilesList) {
     if (!Array.isArray(profilesList) || profilesList.length === 0) return false;
-    const sanitized = profilesList.filter((p) => {
-      if (!p || typeof p !== 'string') return false;
+    const seen = new Set();
+    const sanitized = [];
+    profilesList.forEach((p) => {
+      if (!p || typeof p !== 'string') return;
       const t = p.trim();
-      if (t.length === 0) return false;
+      if (t.length === 0 || isForbiddenProfileName(t)) return;
       if (/^(?:sheet\s*\d*|シート\s*\d*|page\s*\d*|table\s*\d*|ワークシート\d*|空店舗)$/i.test(t)) {
-        return false;
+        return;
       }
-      return true;
+      if (!seen.has(t)) {
+        seen.add(t);
+        sanitized.push(t);
+      }
     });
     const finalProfiles = sanitized.length > 0 ? sanitized : [DEFAULT_PROFILE_NAME];
 
@@ -171,8 +168,9 @@
 
   async function saveState(stateData, profileName = DEFAULT_PROFILE_NAME) {
     try {
-      const db = await openDatabase();
       const key = getProfileKey(profileName);
+      if (!key) return false;
+      const db = await openDatabase();
       return new Promise((resolve, reject) => {
         const tx = db.transaction(STORE_NAME, 'readwrite');
         const store = tx.objectStore(STORE_NAME);
@@ -187,8 +185,9 @@
 
   async function loadState(profileName = DEFAULT_PROFILE_NAME) {
     try {
-      const db = await openDatabase();
       const key = getProfileKey(profileName);
+      if (!key) return null;
+      const db = await openDatabase();
       return new Promise((resolve, reject) => {
         const tx = db.transaction(STORE_NAME, 'readonly');
         const store = tx.objectStore(STORE_NAME);
@@ -214,8 +213,9 @@
 
   async function clearState(profileName = DEFAULT_PROFILE_NAME) {
     try {
-      const db = await openDatabase();
       const key = getProfileKey(profileName);
+      if (!key) return false;
+      const db = await openDatabase();
       return new Promise((resolve, reject) => {
         const tx = db.transaction(STORE_NAME, 'readwrite');
         const store = tx.objectStore(STORE_NAME);
@@ -235,20 +235,26 @@
   }
 
   async function deleteProfile(profileName) {
-    if (!profileName || profileName === DEFAULT_PROFILE_NAME) return false;
+    if (!profileName || typeof profileName !== 'string') return false;
+    const target = profileName.trim();
+    if (!target || isForbiddenProfileName(target)) return false;
     try {
       const profiles = await getProfiles();
-      const nextProfiles = profiles.filter((p) => p !== profileName);
+      const nextProfiles = profiles.filter((p) => p !== target);
       await saveProfiles(nextProfiles);
 
+      const key = getProfileKey(target);
+      if (!key) return false;
       const db = await openDatabase();
-      const key = getProfileKey(profileName);
       return new Promise((resolve, reject) => {
         const tx = db.transaction(STORE_NAME, 'readwrite');
         const store = tx.objectStore(STORE_NAME);
-        const req = store.delete(key);
-        req.onsuccess = () => resolve(true);
-        req.onerror = (e) => reject(e.target.error);
+        store.delete(key);
+        if (target === DEFAULT_PROFILE_NAME) {
+          store.delete(LEGACY_STATE_KEY);
+        }
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = (e) => reject(e.target.error);
       });
     } catch (e) {
       return false;
